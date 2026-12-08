@@ -59,6 +59,14 @@ def is_known_actor(role: str | None) -> bool:
 #: ways, and a check for "ref " alone missed the colon form.
 REF_PREFIX = re.compile(r"^ref\b", re.I)
 
+#: What to cut off a ref message to get the name of the referenced process: one or more
+#: leading "ref" markers *with* the ":" / "." / whitespace that follows each ("ref: Aktivierung …"
+#: -> "Aktivierung …", "ref. ref: X" -> "X"). Unlike :data:`REF_PREFIX`, which only *detects* a ref
+#: box, this one is for stripping; stripping with ``REF_PREFIX`` left ": Aktivierung …" behind
+#: (makoralle#131). ``ref_links`` resolves names with this same pattern, so the exporter and the
+#: resolver agree on where the name starts.
+REF_MARKER_PREFIX = re.compile(r"^(ref[:.\s]+)+", re.I)
+
 
 def is_ref_step(message: str | None, subprocess_ref: str | None = None) -> bool:
     """True if the step is a reference to a subprocess rather than a message to an actor.
