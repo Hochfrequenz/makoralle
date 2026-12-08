@@ -130,35 +130,25 @@ def test_process_from_dict_minimal() -> None:
     assert restored == Process(id="x", name="X", source="s", category="c")
 
 
-def test_process_to_yaml_round_trips_loosely_typed_fields_after_load() -> None:
-    """``decision_trees``/``pid_mappings``/``activity_diagram`` are ``list[Any]``/``dict[str,
-    Any] | None`` on :class:`Process`, so a loaded ``Process`` holds plain dicts there, not
-    model instances (unlike a freshly-constructed one, which is why this test builds ``proc``
-    with dicts directly rather than model instances). Re-emitting such a loaded process used
-    to crash: ``process_to_yaml`` called ``.model_dump()`` unconditionally on each
-    ``decision_trees``/``pid_mappings`` entry."""
+def test_process_to_yaml_round_trips_typed_lists_and_the_loose_activity_diagram() -> None:
+    """``decision_trees``/``pid_mappings`` are typed on :class:`Process`, so a loaded ``Process`` holds
+    model instances there, while ``activity_diagram`` is ``dict[str, Any] | None`` and holds a plain dict.
+    ``process_to_yaml`` once called ``.model_dump()`` unconditionally and crashed on such dicts; a dict
+    put into a typed list after construction is covered in ``test_process_typed_lists.py``."""
     proc = Process(
         id="lieferbeginn",
         name="Lieferbeginn",
         source="GPKE Teil 2, Kapitel 2.1",
         category="Zuordnungsprozesse",
-        decision_trees=[
-            DecisionTree(id="E_0003", name="Prüfung", steps=[DecisionStep(nr=1, check="ok?")]).model_dump(
-                exclude_none=True
-            ),
-        ],
-        pid_mappings=[
-            PIDMapping(lfd_nr=1, ahb="GPKE", anwendungsfall="Lieferbeginn", prüfidentifikator=55001).model_dump(
-                exclude_none=True
-            ),
-        ],
+        decision_trees=[DecisionTree(id="E_0003", name="Prüfung", steps=[DecisionStep(nr=1, check="ok?")])],
+        pid_mappings=[PIDMapping(lfd_nr=1, ahb="GPKE", anwendungsfall="Lieferbeginn", prüfidentifikator=55001)],
         activity_diagram=ActivityDiagram(
             participants=["LF"],
             nodes=[ADNode(id="n1", type="start")],
             edges=[],
         ).model_dump(exclude_none=True),
     )
-    yaml_str = process_to_yaml(proc)  # would previously raise AttributeError on the dicts above
+    yaml_str = process_to_yaml(proc)
     restored = process_from_yaml(yaml_str)
     assert restored == proc
     assert process_to_yaml(restored) == yaml_str

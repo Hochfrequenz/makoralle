@@ -9,13 +9,18 @@ import yaml
 from makoralle.models.process import Process
 
 
-def _dump(item: Any) -> Any:
-    """``item.model_dump(exclude_none=True)``, or ``item`` unchanged if it is already a
-    plain dict — ``decision_trees``/``pid_mappings``/``activity_diagram`` are typed loosely
-    on :class:`Process`, so a round-tripped process holds plain dicts there, not model
-    instances (:func:`process_from_dict` only validates the fields ``Process`` itself types
-    strictly)."""
-    return item if isinstance(item, dict) else item.model_dump(exclude_none=True)
+def _dump(item: Any, *, exclude_none: bool = True) -> Any:
+    """``item.model_dump(exclude_none=...)``, or ``item`` unchanged if it is already a plain dict.
+
+    ``decision_trees``/``codelisten``/``pid_mappings`` are typed on :class:`Process`, so a loaded
+    process holds model instances there; pydantic does not validate assignment, though, so a caller
+    may still have put plain dicts in after construction, and ``activity_diagram`` is a dict anyway.
+
+    ``exclude_none`` is per field because the dataset is not uniform: a tree and a PID row omit
+    their ``None`` fields, while a Codeliste is written in full, ``null`` included (the pipeline
+    copies p09's ``model_dump()`` through). Matching that keeps a round trip byte-identical.
+    """
+    return item if isinstance(item, dict) else item.model_dump(exclude_none=exclude_none)
 
 
 def process_to_yaml(process: Process) -> str:
@@ -40,7 +45,7 @@ def process_to_yaml(process: Process) -> str:
     if process.decision_trees:
         data["decision_trees"] = [_dump(dt) for dt in process.decision_trees]
     if process.codelisten:
-        data["codelisten"] = [_dump(cl) for cl in process.codelisten]
+        data["codelisten"] = [_dump(cl, exclude_none=False) for cl in process.codelisten]
     if process.pid_mappings:
         data["pid_mappings"] = [_dump(p) for p in process.pid_mappings]
     if process.activity_diagram:

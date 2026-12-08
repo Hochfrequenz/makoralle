@@ -1,0 +1,238 @@
+process:
+  id: kündigung
+  name: Kündigung
+  source: '1.2.1 UC: Kündigung'
+  category: GPKE
+  sparte: strom
+  formatversion: FV2610
+decision_trees:
+- id: E_0614
+  name: Kündigung Vertrag prüfen
+  role: LF
+  source: EBD und Codelisten 4.3, Seite 46-51
+  kind: tree
+  document_version: '4.3'
+  formatversion: FV2610
+  source_document:
+    file_name: EBD_4.3_20261119_99991231_20261119_xoxo_12369.pdf
+    date: '2026-11-19'
+    document_version: '4.3'
+    valid_from: '2026-11-19'
+    sha256: fc7e40a4c4bf663cad547c9ebb511dcea4adfee259b4a534ccd8e9161aa931b9
+  steps:
+  - nr: 10
+    check: Wurde im Geschäftsvorfall angegeben, dass es sich um eine verbrauchende
+      Marktlokation handelt?
+    if_yes: 20
+    if_yes_hint: Wurde im Geschäftsvorfall angegeben, dass es sich um eine
+    if_no: 500
+  - nr: 20
+    check: Liegt der übermittelte Kündigungstermin vor dem Nachrichteneingang?
+    if_yes_result: Ablehnung
+    if_yes_code: A01
+    if_yes_hint: Fristüberschreitung
+    if_yes_cluster: Ablehnung
+    if_no: 40
+  - nr: 40
+    check: Wurde der Vertrag bereits zu dem angefragten Kündigungstermin gekündigt?
+    if_yes_result: Zustimmung
+    if_yes_code: A03
+    if_yes_hint: Vertrag wurde bereits zum angefragten Kündigungstermin gekündigt.
+    if_yes_cluster: Zustimmung
+    if_no: 50
+  - nr: 50
+    check: Wurde der Vertrag bereits zu einem Datum vor dem angefragten Kündigungstermin
+      gekündigt?
+    if_yes_result: Ablehnung
+    if_yes_code: A04
+    if_yes_hint: Zum Kündigungstermin besteht kein Vertragsverhältnis mehr.
+    if_yes_cluster: Ablehnung
+    if_no: 60
+  - nr: 60
+    check: Handelt es sich um eine Kündigung, welche zu einem fixen Termin ausgesprochen
+      wurde?
+    if_yes: 70
+    if_no: 90
+  - nr: 70
+    check: Ist der Vertrag zum übermittelten Kündigungstermin unter Einhaltung der
+      Kündigungsfrist unter Berücksichtigung des Eingangsdatums der Kündigung kündbar?
+    if_yes: 90
+    if_no: 80
+    refs:
+    - kind: frist
+      text: Kündigungsfrist
+  - nr: 80
+    check: Wurde der Vertrag bereits zu einem späteren Zeitpunkt beendet?
+    if_yes_result: Ablehnung
+    if_yes_code: A05
+    if_yes_hint: Vertragsbindung bei bereits in der Zukunft beendetem Vertrag.
+    if_yes_cluster: Ablehnung
+    if_no_result: Ablehnung
+    if_no_code: A06
+    if_no_hint: Vertragsbindung
+    if_no_cluster: Ablehnung
+  - nr: 90
+    check: Wurde für die Kündigung eine Vollmacht von dem LFA angefordert?
+    if_yes: 100
+    if_yes_hint: 'Hinweis: Die Anforderung einer Vollmacht im begründeten Einzelfall
+      ist auf bilateralem Weg an den LFA zu senden. Hierzu ist die E-Mailadresse aus
+      dem „SG4 NAD+Z12 Ansprechpartner Kündigungsprozess“ des Kommunikationsdatenblattes
+      des LFN zu verwenden. Die Antwort des LFN wird an die E-Mailadresse aus dem
+      „SG4 NAD+Z12 Ansprechpartner Kündigungsprozess“ des Kommunikationsdatenblattes
+      des LFA gesendet.'
+    if_no: 120
+  - nr: 100
+    check: Ist die Vollmacht beim LFA eingetroffen?
+    if_yes: 110
+    if_no: 100
+    if_no_hint: 'Hinweis: Solange die Vollmacht beim LFA nicht eingetroffen ist, wartet
+      der Prozess an diesem Prüfschritt. Diese Prüfung ist regelmäßig erneut durchzuführen,
+      bis die Vollmacht eingetroffen ist.'
+  - nr: 110
+    check: Hält der LFA die Vollmacht für wirksam?
+    if_yes: 120
+    if_no_result: Ablehnung
+    if_no_code: A08
+    if_no_hint: 'Die vom LFN eingereichte Vollmacht wird als nicht wirksam vom LFA
+      betrachtet. Hinweis: Der LFA begründet die Ablehnung der fehlenden Wirksamkeit
+      der Vollmacht'
+    if_no_cluster: Ablehnung
+  - nr: 120
+    check: Ist ein zuvor nicht spezifizierter Fehler aufgetreten?
+    if_yes_result: Ablehnung
+    if_yes_code: A99
+    if_yes_hint: 'Sonstiges Hinweis: Das identifizierte Problem ist in der Antwort
+      zu beschreiben/benennen.'
+    if_yes_cluster: Ablehnung
+    if_yes_sunset: 2027-10-01T00:00
+    if_no_result: Zustimmung
+    if_no_code: A09
+    if_no_hint: Zustimmung
+    if_no_cluster: Zustimmung
+  - nr: 500
+    check: Liegt zu dem genannten Objekt ein Vertrag vor?
+    if_yes: 505
+    if_no_result: Ablehnung
+    if_no_code: A18
+    if_no_hint: Zu dem genannten Objekt liegt kein Vertrag vor.
+    if_no_cluster: Ablehnung
+  - nr: 505
+    check: Liegt der übermittelte Kündigungstermin vor dem Nachrichteneingang?
+    if_yes_result: Ablehnung
+    if_yes_code: A10
+    if_yes_hint: Fristüberschreitung
+    if_yes_cluster: Ablehnung
+    if_no: 550
+  - nr: 550
+    check: Wurde der Vertrag bereits zu dem angefragten Kündigungstermin gekündigt?
+    if_yes_result: Zustimmung
+    if_yes_code: A12
+    if_yes_hint: Vertrag wurde bereits zum angefragten Kündigungstermin gekündigt.
+    if_yes_cluster: Zustimmung
+    if_no: 560
+  - nr: 560
+    check: Wurde der Vertrag bereits zu einem Datum vor dem angefragten Kündigungstermin
+      gekündigt?
+    if_yes_result: Ablehnung
+    if_yes_code: A13
+    if_yes_hint: Zum Kündigungstermin besteht kein Vertragsverhältnis mehr.
+    if_yes_cluster: Ablehnung
+    if_no: 570
+  - nr: 570
+    check: Handelt es sich um eine Kündigung, welche zu einem fixen Termin ausgesprochen
+      wurde?
+    if_yes: 580
+    if_no: 600
+  - nr: 580
+    check: Ist der Vertrag zum übermittelten Kündigungstermin unter Einhaltung der
+      Kündigungsfrist unter Berücksichtigung des Eingangsdatums der Kündigung kündbar?
+    if_yes: 600
+    if_no: 590
+    refs:
+    - kind: frist
+      text: Kündigungsfrist
+  - nr: 590
+    check: Wurde der Vertrag bereits zu einem späteren Zeitpunkt beendet?
+    if_yes_result: Ablehnung
+    if_yes_code: A14
+    if_yes_hint: Vertragsbindung bei bereits in der Zukunft beendetem Vertrag.
+    if_yes_cluster: Ablehnung
+    if_no_result: Ablehnung
+    if_no_code: A15
+    if_no_hint: Vertragsbindung
+    if_no_cluster: Ablehnung
+  - nr: 600
+    check: Wurde für die Kündigung eine Vollmacht von dem LFA angefordert?
+    if_yes: 610
+    if_yes_hint: 'Hinweis: Die Anforderung einer Vollmacht im begründeten Einzelfall
+      ist auf bilateralem Weg an den LFA zu senden. Hierzu ist die E-Mailadresse aus
+      dem „SG4 NAD+Z12 Ansprechpartner Kündigungsprozess“ des Kommunikationsdatenblattes
+      des LFN zu verwenden. Die Antwort des LFN wird an die E-Mailadresse aus dem
+      „SG4 NAD+Z12 Ansprechpartner Kündigungsprozess“ des Kommunikationsdatenblattes
+      des LFA gesendet.'
+    if_no: 630
+  - nr: 610
+    check: Ist die Vollmacht beim LFA eingetroffen?
+    if_yes: 620
+    if_no: 610
+    if_no_hint: 'Hinweis: Solange die Vollmacht beim LFA nicht eingetroffen ist, wartet
+      der Prozess an diesem Prüfschritt. Diese Prüfung ist regelmäßig erneut durchzuführen,
+      bis die Vollmacht eingetroffen ist.'
+  - nr: 620
+    check: Hält der LFA die Vollmacht für wirksam?
+    if_yes: 630
+    if_no_result: Ablehnung
+    if_no_code: A16
+    if_no_hint: 'Die vom LFN eingereichte Vollmacht wird als nicht wirksam vom LFA
+      betrachtet. Hinweis: Der LFA begründet die Ablehnung der fehlenden Wirksamkeit
+      der Vollmacht'
+    if_no_cluster: Ablehnung
+  - nr: 630
+    check: Ist ein zuvor nicht spezifizierter Fehler aufgetreten?
+    if_yes_result: Ablehnung
+    if_yes_code: A99
+    if_yes_hint: 'Sonstiges Hinweis: Das identifizierte Problem ist in der Antwort
+      zu beschreiben/benennen.'
+    if_yes_cluster: Ablehnung
+    if_yes_sunset: 2027-10-01T00:00
+    if_no_result: Zustimmung
+    if_no_code: A17
+    if_no_hint: Zustimmung
+    if_no_cluster: Zustimmung
+pid_mappings:
+- lfd_nr: 20030
+  ahb: UTILMD AHB Strom
+  anwendungsfall: Kündigung
+  prüfidentifikator: 55016
+  prozessbeschreibung_dokument: GPKE Teil 2
+  bezeichnung_sequenzdiagramm: Kündigung
+  prozessschritt_sequenzdiagramm: 1
+  aktion: Kündigung
+  kommunikation_von: LFN
+  kommunikation_an: LFA
+  zuordnung_objekt: ZO-T1
+  objekteigenschaft: OE-01
+  sparte_strom: true
+  sparte_gas: false
+  übertragungsweg: AS4
+cross_references:
+  source_documents:
+    uc_sd:
+      file_name: BK6-24-174_GPKE_Teil2_Lesefassung.pdf
+      sha256: 9f59cef8c79fa4fe570eeb704daacc119c422f18882fa9ae53ae3a7c0fcc75d7
+    ebd:
+      file_name: EBD_4.3_20261119_99991231_20261119_xoxo_12369.pdf
+      date: '2026-11-19'
+      document_version: '4.3'
+      valid_from: '2026-11-19'
+      sha256: fc7e40a4c4bf663cad547c9ebb511dcea4adfee259b4a534ccd8e9161aa931b9
+    pid:
+      file_name: EXCEL_4.0_20261119_99991231_20261119_xoxx_12350.xlsx
+      document_version: '4.0'
+      valid_from: '2026-11-19'
+      sha256: e07c7b631fa1c13a14beb892762bf85e7aed5f95303e02d930fb746a81a88ddb
+    ad:
+      file_name: BDEW_AWH_Aktivitätsdiagramme_GPKE_V1_5_20250210 (1).pdf
+      date: '2025-02-10'
+      document_version: '1.5'
+      sha256: d2a06befa04ec782c35c9163eedd0404803d6ce3b704fcf97e247c147133319d
