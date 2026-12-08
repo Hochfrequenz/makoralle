@@ -16,7 +16,6 @@ not at all — a wrong link is worse than none.
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -27,12 +26,9 @@ import yaml
 # (the Task-4.2 consumer) already imports p12_link, so reusing its normalizer here
 # adds no new dependency and keeps a single source of truth for normalization.
 from makoralle.grouping import _normalize_for_matching
-from makoralle.models.process import Process
+from makoralle.models.process import REF_MARKER_PREFIX, Process
 
 logger = logging.getLogger(__name__)
-
-#: Strips one or more leading ref-prefixes: "ref ", "ref:", "ref. ", "ref ref ".
-_REF_PREFIX = re.compile(r"^(ref[:.\s]+)+", re.I)
 
 
 def normalize_ref(text: str) -> str:
@@ -45,7 +41,7 @@ def normalize_ref(text: str) -> str:
     """
     if not text:
         return ""
-    return _normalize_for_matching(_REF_PREFIX.sub("", text))
+    return _normalize_for_matching(REF_MARKER_PREFIX.sub("", text))
 
 
 def _sd_full_name(source_heading: str | None) -> str | None:
