@@ -25,6 +25,7 @@ _API = {
     "process_from_dict": "makoralle.serialization.process_yaml",
     "process_from_yaml": "makoralle.serialization.process_yaml",
     "load_yaml": "makoralle.serialization.process_yaml",
+    "load_processes": "makoralle.serialization.process_yaml",
     "emit_wsd": "makoralle.serialization.wsd",
     "emit_all_wsd": "makoralle.serialization.wsd",
     "emit_markdown": "makoralle.serialization.markdown",

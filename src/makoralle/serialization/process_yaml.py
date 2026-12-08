@@ -119,3 +119,17 @@ def load_yaml(path: Path) -> Process:
         return process_from_yaml(path.read_text(encoding="utf-8"))
     except (ValueError, yaml.YAMLError) as e:
         raise ValueError(f"{path}: {e}") from e
+
+
+def load_processes(yaml_dir: Path) -> list[Process]:
+    """Read every ``*.yaml`` in ``yaml_dir`` (sorted by file name) into :class:`Process` objects.
+
+    Raises :class:`ValueError` naming the file on the first one that fails to load, and if the
+    directory holds no YAML at all. An empty file is an error too (unlike
+    ``webapp_export.load_resolved``, which skips it): a loader that silently drops a process
+    would hide a broken bundle.
+    """
+    paths = sorted(yaml_dir.glob("*.yaml"))
+    if not paths:
+        raise ValueError(f"{yaml_dir}: no *.yaml files found")
+    return [load_yaml(path) for path in paths]
