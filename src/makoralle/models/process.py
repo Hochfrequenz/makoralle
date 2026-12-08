@@ -7,7 +7,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, model_validator
 
+from makoralle.models.codeliste import Codeliste
+from makoralle.models.ebd import DecisionTree
 from makoralle.models.formatversion import Formatversion
+from makoralle.models.pid import PIDMapping
 from makoralle.models.source import SourceDocument
 from makoralle.models.sparte import Sparte
 
@@ -228,9 +231,9 @@ class Process(BaseModel):
     use_case: UseCase | None = None
     sequence_diagram: SequenceDiagram | None = None
     diagrams: list[NamedSD] = []
-    decision_trees: list[Any] = []
-    codelisten: list[Any] = []
-    pid_mappings: list[Any] = []
+    decision_trees: list[DecisionTree] = []
+    codelisten: list[Codeliste] = []
+    pid_mappings: list[PIDMapping] = []
     activity_diagram: dict[str, Any] | None = None
     related_processes: list[CrossReference] = []
     source_documents: SourceDocuments | None = None

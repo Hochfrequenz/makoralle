@@ -9,13 +9,22 @@ import yaml
 from makoralle.models.process import Process
 
 
-def _dump(item: Any) -> Any:
-    """``item.model_dump(exclude_none=True)``, or ``item`` unchanged if it is already a
-    plain dict — ``decision_trees``/``pid_mappings``/``activity_diagram`` are typed loosely
-    on :class:`Process`, so a round-tripped process holds plain dicts there, not model
-    instances (:func:`process_from_dict` only validates the fields ``Process`` itself types
-    strictly)."""
-    return item if isinstance(item, dict) else item.model_dump(exclude_none=True)
+def _dump(item: Any, *, exclude_none: bool = True) -> Any:
+    """``item.model_dump(exclude_none=...)``, or ``item`` unchanged if it is already a plain dict.
+
+    ``decision_trees``/``codelisten``/``pid_mappings`` are typed on :class:`Process`, so a loaded
+    process holds model instances there; pydantic does not validate assignment, though, so a caller
+    may still have put plain dicts in after construction, and ``activity_diagram`` is a dict anyway.
+
+    ``exclude_none`` is per field because the dataset is not uniform: a tree and a PID row omit
+    their ``None`` fields, while a Codeliste is written in full, ``null`` included (the pipeline
+    copies p09's ``model_dump()`` through). Matching that keeps a round trip byte-identical.
+
+    Because codelisten dump with ``exclude_none=False``, a new optional :class:`Codeliste` field adds
+    ``field: null`` to every codeliste, and the dataset's deserialization gate fails on every bundle
+    until it is regenerated.
+    """
+    return item if isinstance(item, dict) else item.model_dump(exclude_none=exclude_none)
 
 
 def process_to_yaml(process: Process) -> str:
@@ -40,7 +49,7 @@ def process_to_yaml(process: Process) -> str:
     if process.decision_trees:
         data["decision_trees"] = [_dump(dt) for dt in process.decision_trees]
     if process.codelisten:
-        data["codelisten"] = [_dump(cl) for cl in process.codelisten]
+        data["codelisten"] = [_dump(cl, exclude_none=False) for cl in process.codelisten]
     if process.pid_mappings:
         data["pid_mappings"] = [_dump(p) for p in process.pid_mappings]
     if process.activity_diagram:
@@ -114,3 +123,17 @@ def load_yaml(path: Path) -> Process:
         return process_from_yaml(path.read_text(encoding="utf-8"))
     except (ValueError, yaml.YAMLError) as e:
         raise ValueError(f"{path}: {e}") from e
+
+
+def load_processes(yaml_dir: Path) -> list[Process]:
+    """Read every ``*.yaml`` in ``yaml_dir`` (sorted by file name) into :class:`Process` objects.
+
+    Raises :class:`ValueError` naming the file on the first one that fails to load, and if the
+    directory holds no YAML at all. An empty file is an error too (unlike
+    ``webapp_export.load_resolved``, which skips it): a loader that silently drops a process
+    would hide a broken bundle.
+    """
+    paths = sorted(yaml_dir.glob("*.yaml"))
+    if not paths:
+        raise ValueError(f"{yaml_dir}: no *.yaml files found")
+    return [load_yaml(path) for path in paths]

@@ -1,0 +1,120 @@
+process:
+  id: geräteübernahme
+  name: Geräteübernahme
+  source: '3.2.1 UC: Geräteübernahme'
+  category: WiM
+  sparte: strom
+  formatversion: FV2610
+decision_trees:
+- id: E_0246
+  name: Anforderung Geräteübernahmeangebot prüfen
+  role: ''
+  source: EBD und Codelisten 4.3, Seite 542-542
+  kind: no_tree_no_answer
+  note: Derzeit ist für diese Entscheidung kein Entscheidungsbaum notwendig, da keine
+    Antwort gegeben wird.
+  document_version: '4.3'
+  formatversion: FV2610
+  source_document:
+    file_name: EBD_4.3_20261119_99991231_20261119_xoxo_12369.pdf
+    date: '2026-11-19'
+    document_version: '4.3'
+    valid_from: '2026-11-19'
+    sha256: fc7e40a4c4bf663cad547c9ebb511dcea4adfee259b4a534ccd8e9161aa931b9
+  steps: []
+- id: E_0247
+  name: Bestellung prüfen
+  role: ''
+  source: EBD und Codelisten 4.3, Seite 542-542
+  kind: codelist_only
+  codelisten:
+  - S_0067
+  - S_0068
+  document_version: '4.3'
+  formatversion: FV2610
+  source_document:
+    file_name: EBD_4.3_20261119_99991231_20261119_xoxo_12369.pdf
+    date: '2026-11-19'
+    document_version: '4.3'
+    valid_from: '2026-11-19'
+    sha256: fc7e40a4c4bf663cad547c9ebb511dcea4adfee259b4a534ccd8e9161aa931b9
+  steps: []
+codelisten:
+- id: S_0067
+  name: ORDRSP Bestellbestätigung
+  source: EBD und Codelisten 4.3, Seite 542-542
+  ebd_id: E_0247
+  ebd_name: Bestellung prüfen
+  document_version: '4.3'
+  formatversion: FV2610
+  source_document:
+    file_name: EBD_4.3_20261119_99991231_20261119_xoxo_12369.pdf
+    date: '2026-11-19'
+    document_version: '4.3'
+    valid_from: '2026-11-19'
+    valid_to: null
+    sha256: fc7e40a4c4bf663cad547c9ebb511dcea4adfee259b4a534ccd8e9161aa931b9
+  codes:
+  - code: Z13
+    nutzung: X
+    bedingung: null
+    name: Zustimmung ohne Korrekturen
+    description: null
+    kind: approval
+- id: S_0068
+  name: ORDRSP Abl. der Bestellung
+  source: EBD und Codelisten 4.3, Seite 542-542
+  ebd_id: E_0247
+  ebd_name: Bestellung prüfen
+  document_version: '4.3'
+  formatversion: FV2610
+  source_document:
+    file_name: EBD_4.3_20261119_99991231_20261119_xoxo_12369.pdf
+    date: '2026-11-19'
+    document_version: '4.3'
+    valid_from: '2026-11-19'
+    valid_to: null
+    sha256: fc7e40a4c4bf663cad547c9ebb511dcea4adfee259b4a534ccd8e9161aa931b9
+  codes:
+  - code: Z32
+    nutzung: X
+    bedingung: null
+    name: Ablehnung Bestellumfang übersteigt Angebotsumfang
+    description: null
+    kind: rejection
+pid_mappings:
+- lfd_nr: 30580
+  ahb: REQOTE AHB
+  anwendungsfall: Anfrage Geräteübernahmeangebot
+  prüfidentifikator: 35001
+  prozessbeschreibung_dokument: WiM Strom Teil 1
+  bezeichnung_sequenzdiagramm: Geräteübernahme
+  prozessschritt_sequenzdiagramm: 1
+  aktion: Anforderung Geräteübernahmeangebot
+  kommunikation_von: MSB (entspricht MSBN am Objekt Messlokation)
+  kommunikation_an: MSB (entspricht MSBA am Objekt Messlokation)
+  zuordnung_objekt: ZO-T17
+  sparte_strom: true
+  sparte_gas: false
+  übertragungsweg: AS4
+cross_references:
+  source_documents:
+    uc_sd:
+      file_name: BK6-24-174_WiM_Teil1_Lesefassung_korr.pdf
+      sha256: e15981faef86f4817a6723fa4487a51127e4fc7383804c6b9beaf02937af973a
+    ebd:
+      file_name: EBD_4.3_20261119_99991231_20261119_xoxo_12369.pdf
+      date: '2026-11-19'
+      document_version: '4.3'
+      valid_from: '2026-11-19'
+      sha256: fc7e40a4c4bf663cad547c9ebb511dcea4adfee259b4a534ccd8e9161aa931b9
+    pid:
+      file_name: EXCEL_4.0_20261119_99991231_20261119_xoxx_12350.xlsx
+      document_version: '4.0'
+      valid_from: '2026-11-19'
+      sha256: e07c7b631fa1c13a14beb892762bf85e7aed5f95303e02d930fb746a81a88ddb
+    ad:
+      file_name: BDEW_AWH_Aktivitätsdiagramme_WiM_V1_3_20250429.pdf
+      date: '2025-04-29'
+      document_version: '1.3'
+      sha256: 128221e0f0d2041b6a2ac7d7707d8b6b51e0c939705206ac52e6925178aa9a67

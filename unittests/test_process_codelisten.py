@@ -67,5 +67,5 @@ def test_code_lists_survive_a_yaml_round_trip(tmp_path: Path) -> None:
 
     reloaded = load_yaml(path)
 
-    assert [c["id"] for c in reloaded.codelisten] == ["S_0055"]
-    assert reloaded.codelisten[0]["codes"][0]["kind"] == "approval"
+    assert [c.id for c in reloaded.codelisten] == ["S_0055"]
+    assert reloaded.codelisten[0].codes[0].kind == "approval"
