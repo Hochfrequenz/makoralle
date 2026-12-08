@@ -71,6 +71,9 @@ def test_a_subprocess_ref_becomes_a_ref_step_with_its_resolved_target() -> None:
         pytest.param("  ref:  Abrechnung  ", "Abrechnung", id="surrounding-whitespace"),
         pytest.param("ref: ref. Abrechnung", "Abrechnung", id="repeated-marker"),
         pytest.param("ref ref Abrechnung", "Abrechnung", id="repeated-space-marker"),
+        pytest.param("ref", "", id="bare-marker"),
+        pytest.param("ref ", "", id="bare-marker-and-space"),
+        pytest.param("REF", "", id="bare-upper-case-marker"),
         pytest.param("ref:", "", id="marker-without-a-name"),
         pytest.param("ref: ", "", id="marker-and-space-without-a-name"),
         # Negative cases: "ref" is not the marker here, the message is left alone.
@@ -90,8 +93,10 @@ def test_a_ref_label_loses_the_marker_and_the_punctuation_after_it(message: str,
 
 @pytest.mark.parametrize("message", ["ref: Aktivierung X", "ref. ref Lieferende", "ref Abrechnung (SD)", "ref:"])
 def test_the_exporter_and_the_ref_resolver_agree_on_where_the_name_starts(message: str) -> None:
-    """The label the exporter writes is the name the resolver matches: stripping it a second
-    time changes nothing, and normalizing either gives the same key."""
+    """Guards the repeated-marker agreement only (`ref. ref Lieferende`: a pattern that strips
+    one marker fails here); the parametrized test above is what guards #131. The label the
+    exporter writes is the name the resolver matches: stripping it again changes nothing, and
+    normalizing either gives the same key."""
     (step,) = _payload({"nr": 1, "message": message})["steps"]
     assert REF_MARKER_PREFIX.sub("", step["message"]).strip() == step["message"]
     assert normalize_ref(step["message"]) == normalize_ref(message)

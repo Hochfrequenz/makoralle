@@ -64,8 +64,9 @@ REF_PREFIX = re.compile(r"^ref\b", re.I)
 #: -> "Aktivierung …", "ref. ref: X" -> "X"). Unlike :data:`REF_PREFIX`, which only *detects* a ref
 #: box, this one is for stripping; stripping with ``REF_PREFIX`` left ": Aktivierung …" behind
 #: (makoralle#131). ``ref_links`` resolves names with this same pattern, so the exporter and the
-#: resolver agree on where the name starts.
-REF_MARKER_PREFIX = re.compile(r"^(ref[:.\s]+)+", re.I)
+#: resolver agree on where the name starts. A bare "ref" (or "ref ") strips to "", which makrake
+#: answers by drawing the ``subprocess_ref`` instead.
+REF_MARKER_PREFIX = re.compile(r"^(ref(?:[:.\s]+|$))+", re.I)
 
 
 def is_ref_step(message: str | None, subprocess_ref: str | None = None) -> bool:
