@@ -19,6 +19,10 @@ def _dump(item: Any, *, exclude_none: bool = True) -> Any:
     ``exclude_none`` is per field because the dataset is not uniform: a tree and a PID row omit
     their ``None`` fields, while a Codeliste is written in full, ``null`` included (the pipeline
     copies p09's ``model_dump()`` through). Matching that keeps a round trip byte-identical.
+
+    Because codelisten dump with ``exclude_none=False``, a new optional :class:`Codeliste` field adds
+    ``field: null`` to every codeliste, and the dataset's deserialization gate fails on every bundle
+    until it is regenerated.
     """
     return item if isinstance(item, dict) else item.model_dump(exclude_none=exclude_none)
 
