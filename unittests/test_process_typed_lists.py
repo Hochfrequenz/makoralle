@@ -7,6 +7,8 @@ dataset v0.0.54, cut by line range so their bytes are the dataset's own.
 
 from pathlib import Path
 
+import pytest
+
 from makoralle.models.codeliste import Codeliste
 from makoralle.models.ebd import DecisionTree
 from makoralle.models.pid import PIDMapping
@@ -41,9 +43,21 @@ def test_codelisten_round_trip_keeps_their_explicit_nulls() -> None:
     assert process_to_yaml(process_from_yaml(WITH_CODELISTE_YAML)) == WITH_CODELISTE_YAML
 
 
-def test_a_dict_assigned_after_construction_still_serializes() -> None:
-    """Pydantic does not validate assignment here, so a caller may still put a plain dict in."""
-    p = process_from_yaml(KUENDIGUNG_YAML)
-    row = p.pid_mappings[0].model_dump(exclude_none=True)
-    p.pid_mappings = [row]  # type: ignore[list-item]
-    assert process_from_yaml(process_to_yaml(p)).pid_mappings[0] == PIDMapping(**row)
+@pytest.mark.parametrize(
+    ("yaml_text", "field", "exclude_none"),
+    [
+        (KUENDIGUNG_YAML, "decision_trees", True),
+        (WITH_CODELISTE_YAML, "codelisten", False),
+        (KUENDIGUNG_YAML, "pid_mappings", True),
+    ],
+)
+def test_a_dict_assigned_after_construction_is_emitted_unchanged(
+    yaml_text: str, field: str, exclude_none: bool
+) -> None:
+    """Pydantic does not validate assignment here, so a caller may still put plain dicts in."""
+    p = process_from_yaml(yaml_text)
+    items = getattr(p, field)
+    assert items
+    setattr(p, field, [item.model_dump(exclude_none=exclude_none) for item in items])
+    assert all(isinstance(item, dict) for item in getattr(p, field))
+    assert process_to_yaml(p) == yaml_text
