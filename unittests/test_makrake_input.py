@@ -3,6 +3,10 @@
 import json
 from typing import Any
 
+import pytest
+
+from makoralle.models.process import REF_MARKER_PREFIX
+from makoralle.ref_links import normalize_ref
 from makoralle.serialization.makrake import canonical_json, makrake_diagram
 
 
@@ -52,6 +56,50 @@ def test_a_subprocess_ref_becomes_a_ref_step_with_its_resolved_target() -> None:
     # The `ref` marker was a rendering instruction the DSL needed inline; `kind` carries it
     # now, so the message keeps only what the source says.
     assert step["message"] == "Abrechnung"
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        # Constructed inputs (not dataset rows), one per spelling of the marker. The first
+        # two are the shapes the shipped tables write (makoralle#131).
+        pytest.param("ref: Aktivierung eines Zählpunkts", "Aktivierung eines Zählpunkts", id="colon"),
+        pytest.param("ref. Lieferende von LF an NB", "Lieferende von LF an NB", id="dot"),
+        pytest.param("ref Abrechnung", "Abrechnung", id="space"),
+        pytest.param("REF: Abrechnung", "Abrechnung", id="upper-case"),
+        pytest.param("ref:Abrechnung", "Abrechnung", id="colon-without-space"),
+        pytest.param("  ref:  Abrechnung  ", "Abrechnung", id="surrounding-whitespace"),
+        pytest.param("ref: ref. Abrechnung", "Abrechnung", id="repeated-marker"),
+        pytest.param("ref ref Abrechnung", "Abrechnung", id="repeated-space-marker"),
+        pytest.param("ref", "", id="bare-marker"),
+        pytest.param("ref ", "", id="bare-marker-and-space"),
+        pytest.param("REF", "", id="bare-upper-case-marker"),
+        pytest.param("ref:", "", id="marker-without-a-name"),
+        pytest.param("ref: ", "", id="marker-and-space-without-a-name"),
+        # Negative cases: "ref" is not the marker here, the message is left alone.
+        pytest.param("Referenz Abrechnung", "Referenz Abrechnung", id="Referenz-is-not-ref"),
+        pytest.param("refund: Betrag", "refund: Betrag", id="refund-is-not-ref"),
+        pytest.param("Abrechnung ref: X", "Abrechnung ref: X", id="ref-in-the-middle"),
+        pytest.param("Anmeldung: ref", "Anmeldung: ref", id="ref-at-the-end"),
+        pytest.param(". Zählerstand", ". Zählerstand", id="source-dot-without-ref-stays-makorele-361"),
+    ],
+)
+def test_a_ref_label_loses_the_marker_and_the_punctuation_after_it(message: str, expected: str) -> None:
+    """`ref: X` and `ref. X` must come out as `X`, not `: X` / `. X` (makoralle#131), where
+    makrake prints the message as given and the box read "4. : Aktivierung …"."""
+    (step,) = _payload({"nr": 1, "message": message})["steps"]
+    assert step["message"] == expected
+
+
+@pytest.mark.parametrize("message", ["ref: Aktivierung X", "ref. ref Lieferende", "ref Abrechnung (SD)", "ref:"])
+def test_the_exporter_and_the_ref_resolver_agree_on_where_the_name_starts(message: str) -> None:
+    """Guards the repeated-marker agreement only (`ref. ref Lieferende`: a pattern that strips
+    one marker fails here); the parametrized test above is what guards #131. The label the
+    exporter writes is the name the resolver matches: stripping it again changes nothing, and
+    normalizing either gives the same key."""
+    (step,) = _payload({"nr": 1, "message": message})["steps"]
+    assert REF_MARKER_PREFIX.sub("", step["message"]).strip() == step["message"]
+    assert normalize_ref(step["message"]) == normalize_ref(message)
 
 
 def test_a_single_diagram_target_keeps_its_bare_id() -> None:

@@ -32,7 +32,7 @@ import json
 from typing import Any
 
 from makoralle.models.deadline import deadline_from_rule
-from makoralle.models.process import REF_PREFIX, DeadlineRule
+from makoralle.models.process import REF_MARKER_PREFIX, DeadlineRule
 from makoralle.ref_links import ref_target_id
 
 #: makrake's ``Step.kind``. A ``ref`` step is drawn as a folded-corner box spanning the
@@ -110,7 +110,7 @@ def _step(step: dict[str, Any]) -> dict[str, Any]:
         "receiver": step.get("receiver") or "",
         # The `ref ` marker is a rendering instruction the DSL needed inline; makrake has
         # `kind` for it, so the message keeps only what the source says.
-        "message": REF_PREFIX.sub("", step.get("message") or "").strip(),
+        "message": REF_MARKER_PREFIX.sub("", (step.get("message") or "").strip()).strip(),
         "kind": _KIND_PROCESS_REF if ref else _KIND_MESSAGE,
         "line": step.get("line") or "solid",
         "arrowhead": step.get("arrowhead") or "open",
