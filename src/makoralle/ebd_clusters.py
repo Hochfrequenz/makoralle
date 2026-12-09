@@ -97,6 +97,7 @@ def backfill_cluster(ebd_id: str, step: dict[str, Any]) -> None:
     Kopfebene", E_0272 step 60) takes the backfill's level, on the
     `*_result` that mirrors it too: the REMADV-AHB treats every answer of
     these trees as that level, and the document's word only names the kind.
+    The refinement does not need a code on the branch, unlike the fill.
     Any other cluster extracted from the hint is kept (#139).
     """
     cluster = EBD_CLUSTER_BACKFILL.get(ebd_id)

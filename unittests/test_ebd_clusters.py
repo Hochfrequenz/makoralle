@@ -146,6 +146,12 @@ def test_backfill_refines_the_cluster_but_not_a_result_of_another_word() -> None
     assert (step["if_no_cluster"], step["if_no_result"]) == ("Ablehnung auf Kopfebene", "Aktion")
 
 
+def test_backfill_refines_a_branch_without_a_code() -> None:
+    step = {"if_yes_code": None, "if_yes_cluster": "Ablehnung", "if_yes_result": "Ablehnung"}
+    backfill_cluster("E_0275", step)
+    assert (step["if_yes_cluster"], step["if_yes_result"]) == ("Ablehnung auf Kopfebene", "Ablehnung auf Kopfebene")
+
+
 def test_backfill_keeps_the_exact_value() -> None:
     step = {"if_no_code": "A01", "if_no_cluster": "Ablehnung auf Kopfebene", "if_no_result": "Ablehnung auf Kopfebene"}
     backfill_cluster("E_0243", step)
