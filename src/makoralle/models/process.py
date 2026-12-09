@@ -190,6 +190,13 @@ class UseCase(BaseModel):
     triggers: list[str] = []
     postconditions_success: list[str] = []
     postconditions_failure: list[str] = []
+    failure_cases: list[str] | None = None
+    """The "Fehlerfälle" row (MMMA spells it "Fehlerfall"): what can go wrong, as opposed to
+    ``postconditions_failure``, the state after it went wrong ("Nachbedingung im Fehlerfall").
+
+    ``None``, not ``[]``, by default: the YAML is dumped with ``exclude_none``, so a use case read
+    from a file written before this field re-emits byte-identically (the dataset's deserialization
+    gate). ``None`` means "not extracted", ``[]`` "the source row is empty"."""
     additional_requirements: list[str] = []
 
 

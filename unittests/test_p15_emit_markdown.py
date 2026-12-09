@@ -30,6 +30,32 @@ use_case:
     assert "LF" in md
 
 
+def test_failure_cases_get_their_own_block() -> None:
+    """makoralle#132: the "Fehlerfälle" row shows beside, not inside, the failure postconditions."""
+    yaml_content = """
+process:
+  id: mmm
+  name: MMM
+  source: MMMA
+use_case:
+  goal: g
+  description: d
+  roles: [NB, MGV]
+  postconditions_failure: []
+  failure_cases: [Menge falsch berechnet., Menge mit falschem Preis bewertet.]
+"""
+    md = yaml_to_markdown(yaml_content)
+    assert (
+        '??? failure "Failure cases"\n    - Menge falsch berechnet.\n    - Menge mit falschem Preis bewertet.\n' in md
+    )
+    assert '??? failure "Failure"\n' not in md
+
+
+def test_no_failure_cases_no_block() -> None:
+    md = yaml_to_markdown("process: {id: x, name: X}\nuse_case: {goal: g, description: d, roles: [NB]}\n")
+    assert "Failure cases" not in md
+
+
 _SD_YAML = """
 process:
   id: lieferbeginn
