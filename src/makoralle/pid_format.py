@@ -2,6 +2,9 @@
 
 from efoli import get_format_of_pruefidentifikator
 
+#: efoli splits UTILMD by Sparte (UTILMDS/UTILMDG/UTILMDW) for PIDs; the dataset's step formats and the
+#: arrow labels only ever say "UTILMD" (the message type), so a PID row says it too. Without this
+#: ~430 rows per bundle would flip from the right "UTILMD" to a variant the arrow label next to it does not use.
 _UTILMD_VARIANTS = frozenset({"UTILMDS", "UTILMDG", "UTILMDW"})
 
 

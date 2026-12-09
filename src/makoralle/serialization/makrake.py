@@ -125,6 +125,8 @@ def _step(step: dict[str, Any]) -> dict[str, Any]:
         # Only where the PIDs differ in format (makoralle#133): the step's one `format` is then right
         # for some of them only, and makrake can label each PID with its own. Elsewhere the key is
         # left out, so the input of every other step stays as it was.
+        # A PID efoli does not know, on a step without a `format`, is left out of the map: makrake
+        # then labels it with the step's `format` (here none), as it labels every PID today.
         if len({f for f in formats.values() if f}) > 1:
             out["pid_formats"] = {pid: fmt for pid, fmt in formats.items() if fmt}
     if ref:

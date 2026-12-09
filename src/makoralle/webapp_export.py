@@ -277,9 +277,6 @@ def _pid_name_variants(mappings: list[dict[str, Any]]) -> dict[int, set[str]]:
     return variants
 
 
-#: efoli splits UTILMD by Sparte (UTILMDS/UTILMDG/UTILMDW) for PIDs; the dataset's step formats and the
-#: arrow labels only ever say "UTILMD" (the message type), so a PID row says it too. Without this
-#: ~430 rows per bundle would flip from the right "UTILMD" to a variant the arrow label next to it does not use.
 def _pid_table(steps: list[dict[str, Any]], names: dict[int, str] | None = None) -> list[dict[str, Any]]:
     """Per-step Prüfidentifikator rows, one per referenced PID."""
     names = names or {}
