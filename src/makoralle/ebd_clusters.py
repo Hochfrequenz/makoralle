@@ -89,17 +89,28 @@ EBD_CLUSTER_BACKFILL: dict[str, str] = {
 
 def backfill_cluster(ebd_id: str, step: dict[str, Any]) -> None:
     """Assign the REMADV fallback cluster to any code-bearing branch that
-    has no structured cluster. Mutates the step dict in place.
+    has no structured cluster, and refine a less specific one. Mutates the
+    step dict in place.
 
-    No-op for EBDs that are not in `EBD_CLUSTER_BACKFILL` or for branches
-    that already carry a cluster extracted from the hint.
+    No-op for EBDs that are not in `EBD_CLUSTER_BACKFILL`. A branch whose
+    cluster the backfill value begins with ("Ablehnung" for "Ablehnung auf
+    Kopfebene", E_0272 step 60) takes the backfill's level, on the
+    `*_result` that mirrors it too: the REMADV-AHB treats every answer of
+    these trees as that level, and the document's word only names the kind.
+    Any other cluster extracted from the hint is kept (#139).
     """
     cluster = EBD_CLUSTER_BACKFILL.get(ebd_id)
     if cluster is None:
         return
     for branch in ("if_yes", "if_no"):
-        if step.get(f"{branch}_code") and not step.get(f"{branch}_cluster"):
+        named = step.get(f"{branch}_cluster")
+        if not named:
+            if step.get(f"{branch}_code"):
+                step[f"{branch}_cluster"] = cluster
+        elif named != cluster and cluster.startswith(named):
             step[f"{branch}_cluster"] = cluster
+            if step.get(f"{branch}_result") == named:
+                step[f"{branch}_result"] = cluster
 
 
 # Leading words that classify a Codeliste row or a whole Codeliste. A code list carries no

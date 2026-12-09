@@ -133,6 +133,31 @@ def test_backfill_does_not_overwrite_existing_cluster() -> None:
     assert step["if_no_cluster"] == "Zustimmung"
 
 
+def test_backfill_refines_a_cluster_it_extends() -> None:
+    """E_0272 step 60 prints „Ablehnung“; the backfill's level wins, on the mirrored result too (#139)."""
+    step = {"if_yes_code": "A99", "if_yes_cluster": "Ablehnung", "if_yes_result": "Ablehnung", "if_yes_hint": "x"}
+    backfill_cluster("E_0272", step)
+    assert (step["if_yes_cluster"], step["if_yes_result"]) == ("Ablehnung auf Kopfebene", "Ablehnung auf Kopfebene")
+
+
+def test_backfill_refines_the_cluster_but_not_a_result_of_another_word() -> None:
+    step = {"if_no_code": "A01", "if_no_cluster": "Ablehnung", "if_no_result": "Aktion"}
+    backfill_cluster("E_0243", step)
+    assert (step["if_no_cluster"], step["if_no_result"]) == ("Ablehnung auf Kopfebene", "Aktion")
+
+
+def test_backfill_keeps_the_exact_value() -> None:
+    step = {"if_no_code": "A01", "if_no_cluster": "Ablehnung auf Kopfebene", "if_no_result": "Ablehnung auf Kopfebene"}
+    backfill_cluster("E_0243", step)
+    assert (step["if_no_cluster"], step["if_no_result"]) == ("Ablehnung auf Kopfebene", "Ablehnung auf Kopfebene")
+
+
+def test_backfill_refine_is_a_noop_for_unmapped_ebd() -> None:
+    step = {"if_no_code": "A01", "if_no_cluster": "Ablehnung", "if_no_result": "Ablehnung"}
+    backfill_cluster("E_0001", step)
+    assert (step["if_no_cluster"], step["if_no_result"]) == ("Ablehnung", "Ablehnung")
+
+
 def test_backfill_covers_all_12_remadv_ebds_from_issue_5() -> None:
     expected = {
         "E_0243",
