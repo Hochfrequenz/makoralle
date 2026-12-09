@@ -29,6 +29,7 @@ subprocess references itself (see :func:`makrake_diagram`'s ``ref_target``), and
 """
 
 import json
+import re
 from typing import Any
 
 from makoralle.models.deadline import deadline_from_rule
@@ -158,6 +159,54 @@ def _fragment(fragment: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+#: A lane named as a role with a qualifier in brackets: ``MSB (MSBN)``, ``LF (E/G)``.
+_QUALIFIED_LANE = re.compile(r"^(?P<role>[^()]+?)\s*\((?P<qualifier>[^()]+)\)$")
+
+
+def _explains(text: str, qualifier: str) -> bool:
+    """Whether a note's text says which actor the qualifier means: „entspricht MSBN am
+    Objekt Messlokation“, „entspricht dem MSB am Objekt Messlokation“. The qualifier must
+    stand as a word of its own (``MSBN`` is not in ``gMSBN``), after an „entspricht“; the
+    source's one misspelling, „entsprciht MSBN“ (``abrechnung_von_dienstleistungen_im_messwesen_gas``),
+    counts too."""
+    word = rf"(?<![\w/]){re.escape(qualifier)}(?![\w/])"
+    return re.search(rf"\bentspr\w*\b.*{word}", text, flags=re.DOTALL) is not None
+
+
+def participant_labels(diagram: dict[str, Any]) -> dict[str, str]:
+    """What each lane's box should read where that differs from its name (makorele#376).
+
+    A lane ``<role> (<qualifier>)`` is labelled ``<role>`` when a note over that lane alone
+    explains the qualifier (:func:`_explains`): the note then says which actor it is, so the
+    qualifier in the box only repeats it. ``gerätewechsel``'s ``MSB (MSBN)`` and
+    ``MSB (MSBA)`` both read „MSB“ and stay two lanes; the name stays their identity.
+
+    Not relabelled:
+
+    * a lane whose notes are shared with other lanes, or only repeat the qualifier („ANB“
+      over ``NB (ANB)``): the decision asks for a note that explains it;
+    * ``LF (Notiz "entspricht E/G")``, note text in the lane name (makorele#345): its
+      note repeats the whole „qualifier“, which no „entspricht“ precedes;
+    * a lane whose role is itself a lane of the diagram (``kündigung_messstellenbetrieb_gas``
+      has ``MSB`` beside ``MSB (MSBN)``, makorele#77): three boxes reading „MSB“ would hide
+      that defect rather than show it. The same holds for a lane named as the qualifier
+      (``lieferbeginn_gas`` has ``LFA`` beside ``LF (LFA)``).
+    """
+    lanes = list(diagram.get("participants") or [])
+    notes = diagram.get("notes") or []
+    labels: dict[str, str] = {}
+    for lane in lanes:
+        match = _QUALIFIED_LANE.match(lane)
+        if match is None or match["role"] in lanes or match["qualifier"] in lanes:
+            continue
+        if any(
+            list(note.get("participants") or []) == [lane] and _explains(note.get("text") or "", match["qualifier"])
+            for note in notes
+        ):
+            labels[lane] = match["role"]
+    return labels
+
+
 def makrake_diagram(diagram: dict[str, Any], *, diagram_id: str, name: str) -> dict[str, Any]:
     """One sequence diagram in makrake's ``--input`` shape.
 
@@ -169,7 +218,7 @@ def makrake_diagram(diagram: dict[str, Any], *, diagram_id: str, name: str) -> d
     without one renders as an unlinked box. Resolution needs every process in scope, so it
     belongs to the caller, not here.
     """
-    return {
+    payload: dict[str, Any] = {
         "id": diagram_id,
         "name": name,
         "participants": list(diagram.get("participants") or []),
@@ -185,6 +234,10 @@ def makrake_diagram(diagram: dict[str, Any], *, diagram_id: str, name: str) -> d
             for note in (diagram.get("notes") or [])
         ],
     }
+    # Only where a lane is relabelled, so every other diagram's input stays byte-identical.
+    if labels := participant_labels(diagram):
+        payload["participant_labels"] = labels
+    return payload
 
 
 def canonical_json(payload: Any) -> str:

@@ -7,7 +7,7 @@ import pytest
 
 from makoralle.models.process import REF_MARKER_PREFIX
 from makoralle.ref_links import normalize_ref
-from makoralle.serialization.makrake import canonical_json, makrake_diagram
+from makoralle.serialization.makrake import canonical_json, makrake_diagram, participant_labels
 
 
 def _diagram(*steps: dict[str, Any], **over: Any) -> dict[str, Any]:
@@ -284,3 +284,70 @@ def test_a_pid_efoli_does_not_know_is_left_out_of_the_map() -> None:
     the step's `format` for it."""
     step = _payload({"nr": 1, "pid_refs": [70095, 13002, 19101]})["steps"][0]
     assert step["pid_formats"] == {"13002": "MSCONS", "19101": "ORDRSP"}
+
+
+def _lanes(participants: list[str], *notes: tuple[list[str], str]) -> dict[str, Any]:
+    return {
+        "participants": participants,
+        "steps": [],
+        "notes": [{"position": "over", "participants": p, "text": t} for p, t in notes],
+    }
+
+
+def test_two_qualified_lanes_explained_by_their_notes_both_read_the_bare_role() -> None:
+    # gerätewechsel (makorele#376): two actors, two lanes, both „MSB“.
+    payload = makrake_diagram(
+        _lanes(
+            ["MSB (MSBN)", "NB", "MSB (MSBA)"],
+            (["MSB (MSBN)"], "entspricht MSBN am Objekt Messlokation"),
+            (["MSB (MSBA)"], "entspricht MSBA am Objekt Messlokation"),
+        ),
+        diagram_id="gerätewechsel",
+        name="Gerätewechsel",
+    )
+    assert payload["participants"] == ["MSB (MSBN)", "NB", "MSB (MSBA)"]
+    assert payload["participant_labels"] == {"MSB (MSBN)": "MSB", "MSB (MSBA)": "MSB"}
+
+
+@pytest.mark.parametrize(
+    ("lane", "text"),
+    [
+        ("MSB (Marktlokation)", "entspricht MSB am Objekt Marktlokation"),
+        ("MSB (Messlokation)", "entspricht dem MSB am Objekt Messlokation"),
+        ("LF (E/G)", "entspricht E/G"),
+        ("MSB (MSBN)", "entsprciht MSBN"),
+    ],
+)
+def test_an_entspricht_note_naming_the_qualifier_explains_the_lane(lane: str, text: str) -> None:
+    assert participant_labels(_lanes([lane, "NB"], ([lane], text))) == {lane: lane.split(" (", maxsplit=1)[0]}
+
+
+@pytest.mark.parametrize(
+    ("participants", "note"),
+    [
+        # the note only repeats the qualifier
+        (["NB (ANB)", "BKV"], (["NB (ANB)"], "ANB")),
+        # the note spans two lanes
+        (["MSB (MSBN)", "MSB (MSBA)"], (["MSB (MSBN)", "MSB (MSBA)"], "entspricht MSBN")),
+        # the qualifier is not a word of the note: MSBN in gMSBN
+        (["MSB (MSBN)", "NB"], (["MSB (MSBN)"], "entspricht gMSBN am Objekt Messlokation")),
+        # note text in the lane name, makorele#345: no „entspricht“ precedes the „qualifier“
+        (['LF (Notiz "entspricht E/G")', "NB"], (['LF (Notiz "entspricht E/G")'], 'Notiz "entspricht E/G"')),
+        # a bare lane of the same role exists, makorele#77
+        (["MSB", "MSB (MSBN)"], (["MSB (MSBN)"], "entspricht MSBN")),
+        # a lane named as the qualifier exists: lieferbeginn_gas, LFA beside LF (LFA)
+        (["LF (LFA)", "NB", "LFA"], (["LF (LFA)"], "entspricht LFA")),
+        # an unqualified lane
+        (["MSB", "NB"], (["MSB"], "entspricht MSBN")),
+    ],
+)
+def test_a_lane_keeps_its_name_unless_a_note_over_it_alone_explains_the_qualifier(
+    participants: list[str], note: tuple[list[str], str]
+) -> None:
+    assert participant_labels(_lanes(participants, note)) == {}
+
+
+def test_a_diagram_without_relabelled_lanes_has_no_labels_key() -> None:
+    # Absent rather than empty, so that the render input of every other diagram stays
+    # byte-identical to what it was.
+    assert "participant_labels" not in _payload({"nr": 1, "sender": "LF", "receiver": "NB", "message": "x"})
