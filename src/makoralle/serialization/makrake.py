@@ -166,7 +166,8 @@ _QUALIFIED_LANE = re.compile(r"^(?P<role>[^()]+?)\s*\((?P<qualifier>[^()]+)\)$")
 def _explains(text: str, qualifier: str) -> bool:
     """Whether a note's text says which actor the qualifier means: „entspricht MSBN am
     Objekt Messlokation“, „entspricht dem MSB am Objekt Messlokation“. The qualifier must
-    stand as a word of its own (``MSBN`` is not in ``gMSBN``), after an „entspricht“; the
+    stand as a word of its own, after an „entspricht“, possibly on a later line: ``MSBN`` is
+    not in ``gMSBN``, nor in ``MSBN/gMSB``, which names two actors; the
     source's one misspelling, „entsprciht MSBN“ (``abrechnung_von_dienstleistungen_im_messwesen_gas``),
     counts too."""
     word = rf"(?<![\w/]){re.escape(qualifier)}(?![\w/])"
@@ -176,34 +177,41 @@ def _explains(text: str, qualifier: str) -> bool:
 def participant_labels(diagram: dict[str, Any]) -> dict[str, str]:
     """What each lane's box should read where that differs from its name (makorele#376).
 
-    A lane ``<role> (<qualifier>)`` is labelled ``<role>`` when a note over that lane alone
-    explains the qualifier (:func:`_explains`): the note then says which actor it is, so the
-    qualifier in the box only repeats it. ``gerätewechsel``'s ``MSB (MSBN)`` and
-    ``MSB (MSBA)`` both read „MSB“ and stay two lanes; the name stays their identity.
+    A lane ``<role> (<qualifier>)`` is labelled ``<role>`` when a note at that lane alone,
+    on any side, explains the qualifier (:func:`_explains`): the note then says which actor
+    it is, so the qualifier in the box only repeats it. ``gerätewechsel``'s ``MSB (MSBN)``
+    and ``MSB (MSBA)`` both read „MSB“ and stay two lanes; the name stays their identity.
 
-    Not relabelled:
+    A role is relabelled **all or nothing**: every lane of it, or none. A bare „MSB“ beside an
+    ``MSB (gMSB)`` reads like a generic MSB, or like the duplicate lanes of makorele#77, so
+    a role keeps its names when any of these holds:
 
-    * a lane whose notes are shared with other lanes, or only repeat the qualifier („ANB“
-      over ``NB (ANB)``): the decision asks for a note that explains it;
-    * ``LF (Notiz "entspricht E/G")``, note text in the lane name (makorele#345): its
-      note repeats the whole „qualifier“, which no „entspricht“ precedes;
-    * a lane whose role is itself a lane of the diagram (``kündigung_messstellenbetrieb_gas``
-      has ``MSB`` beside ``MSB (MSBN)``, makorele#77): three boxes reading „MSB“ would hide
-      that defect rather than show it. The same holds for a lane named as the qualifier
-      (``lieferbeginn_gas`` has ``LFA`` beside ``LF (LFA)``).
+    * one of its qualified lanes has no explaining note: a note shared with other lanes, one
+      that only repeats the qualifier („ANB“ over ``NB (ANB)``), or none;
+      ``LF (Notiz "entspricht E/G")`` (makorele#345) is one of these, its note repeating the
+      whole „qualifier“ with no „entspricht“ before it;
+    * the bare role is itself a lane (``kündigung_messstellenbetrieb_gas``: ``MSB`` beside
+      ``MSB (MSBN)``, makorele#77);
+    * a qualifier is itself a lane (``lieferbeginn_gas``: ``LFA`` beside ``LF (LFA)``).
     """
     lanes = list(diagram.get("participants") or [])
     notes = diagram.get("notes") or []
-    labels: dict[str, str] = {}
+    by_role: dict[str, list[tuple[str, str]]] = {}
     for lane in lanes:
-        match = _QUALIFIED_LANE.match(lane)
-        if match is None or match["role"] in lanes or match["qualifier"] in lanes:
-            continue
-        if any(
-            list(note.get("participants") or []) == [lane] and _explains(note.get("text") or "", match["qualifier"])
+        if match := _QUALIFIED_LANE.match(lane):
+            by_role.setdefault(match["role"], []).append((lane, match["qualifier"]))
+
+    def explained(lane: str, qualifier: str) -> bool:
+        return any(
+            list(note.get("participants") or []) == [lane] and _explains(note.get("text") or "", qualifier)
             for note in notes
-        ):
-            labels[lane] = match["role"]
+        )
+
+    labels: dict[str, str] = {}
+    for role, qualified in by_role.items():
+        if role in lanes or any(q in lanes or not explained(lane, q) for lane, q in qualified):
+            continue
+        labels.update((lane, role) for lane, _ in qualified)
     return labels
 
 

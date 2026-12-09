@@ -316,6 +316,7 @@ def test_two_qualified_lanes_explained_by_their_notes_both_read_the_bare_role() 
         ("MSB (Messlokation)", "entspricht dem MSB am Objekt Messlokation"),
         ("LF (E/G)", "entspricht E/G"),
         ("MSB (MSBN)", "entsprciht MSBN"),
+        ("MSB (MSBN)", "entspricht\nMSBN am Objekt Messlokation"),
     ],
 )
 def test_an_entspricht_note_naming_the_qualifier_explains_the_lane(lane: str, text: str) -> None:
@@ -327,8 +328,8 @@ def test_an_entspricht_note_naming_the_qualifier_explains_the_lane(lane: str, te
     [
         # the note only repeats the qualifier
         (["NB (ANB)", "BKV"], (["NB (ANB)"], "ANB")),
-        # the note spans two lanes
-        (["MSB (MSBN)", "MSB (MSBA)"], (["MSB (MSBN)", "MSB (MSBA)"], "entspricht MSBN")),
+        # the note spans two lanes (one qualified lane, so all-or-nothing does not mask it)
+        (["MSB (MSBN)", "NB"], (["MSB (MSBN)", "NB"], "entspricht MSBN")),
         # the qualifier is not a word of the note: MSBN in gMSBN
         (["MSB (MSBN)", "NB"], (["MSB (MSBN)"], "entspricht gMSBN am Objekt Messlokation")),
         # note text in the lane name, makorele#345: no „entspricht“ precedes the „qualifier“
@@ -337,6 +338,11 @@ def test_an_entspricht_note_naming_the_qualifier_explains_the_lane(lane: str, te
         (["MSB", "MSB (MSBN)"], (["MSB (MSBN)"], "entspricht MSBN")),
         # a lane named as the qualifier exists: lieferbeginn_gas, LFA beside LF (LFA)
         (["LF (LFA)", "NB", "LFA"], (["LF (LFA)"], "entspricht LFA")),
+        # two actors in one note: MSBN/gMSB
+        (["MSB (MSBN)", "NB"], (["MSB (MSBN)"], "entspricht MSBN/gMSB")),
+        (["MSB (MSBN)", "NB"], (["MSB (MSBN)"], "entspricht gMSB/MSBN")),
+        # one lane of the role stays qualified, so none is relabelled: abrechnung_von_dienstleistungen
+        (["MSB (MSBA)", "MSB (MSBN / gMSB)"], (["MSB (MSBA)"], "entspricht MSBA am Objekt Messlokation")),
         # an unqualified lane
         (["MSB", "NB"], (["MSB"], "entspricht MSBN")),
     ],
@@ -351,3 +357,21 @@ def test_a_diagram_without_relabelled_lanes_has_no_labels_key() -> None:
     # Absent rather than empty, so that the render input of every other diagram stays
     # byte-identical to what it was.
     assert "participant_labels" not in _payload({"nr": 1, "sender": "LF", "receiver": "NB", "message": "x"})
+
+
+def test_a_note_beside_the_lane_explains_it_as_one_over_it_does() -> None:
+    # angebot_zur_rechnungsabwicklung_…_durch_den_msb places its note right of the lane.
+    diagram = _lanes(["MSB (Marktlokation)", "LF"], (["MSB (Marktlokation)"], "entspricht MSB am Objekt Marktlokation"))
+    diagram["notes"][0]["position"] = "right"
+    assert participant_labels(diagram) == {"MSB (Marktlokation)": "MSB"}
+
+
+def test_a_role_with_other_roles_beside_it_is_relabelled_on_its_own() -> None:
+    # ende_messstellenbetrieb: both MSB lanes are explained; NB is not qualified at all.
+    assert participant_labels(
+        _lanes(
+            ["MSB (MSBA)", "NB", "MSB (gMSB)", "LF (LFN)"],
+            (["MSB (MSBA)"], "entspricht MSBA am Objekt Messlokation"),
+            (["MSB (gMSB)"], "entspricht gMSB am Objekt Messlokation"),
+        )
+    ) == {"MSB (MSBA)": "MSB", "MSB (gMSB)": "MSB"}
