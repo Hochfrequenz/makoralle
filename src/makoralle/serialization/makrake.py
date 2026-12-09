@@ -33,6 +33,7 @@ from typing import Any
 
 from makoralle.models.deadline import deadline_from_rule
 from makoralle.models.process import REF_MARKER_PREFIX, DeadlineRule
+from makoralle.pid_format import format_of_pid
 from makoralle.ref_links import ref_target_id
 
 #: makrake's ``Step.kind``. A ``ref`` step is drawn as a folded-corner box spanning the
@@ -120,6 +121,12 @@ def _step(step: dict[str, Any]) -> dict[str, Any]:
     pids = _pids(step)
     if pids:
         out["pids"] = pids
+        formats = {str(pid): format_of_pid(pid, step.get("format")) for pid in pids}
+        # Only where the PIDs differ in format (makoralle#133): the step's one `format` is then right
+        # for some of them only, and makrake can label each PID with its own. Elsewhere the key is
+        # left out, so the input of every other step stays as it was.
+        if len({f for f in formats.values() if f}) > 1:
+            out["pid_formats"] = {pid: fmt for pid, fmt in formats.items() if fmt}
     if ref:
         out["subprocess_ref"] = ref
         # `ref_target` is what `webapp_export.load_resolved` put on the step.
