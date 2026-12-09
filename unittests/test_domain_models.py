@@ -278,15 +278,15 @@ def test_pid_mapping_serialization_is_unchanged_for_rows_without_sparte() -> Non
 
 
 def test_use_case_failure_cases_roundtrip_and_default() -> None:
-    """The "Fehlerfälle" row (makoralle#132): its own field beside ``postconditions_failure``."""
+    """The "Fehlerfälle" row (makoralle#132): its own field, apart from ``postconditions_failure``."""
     uc = UseCase(
         goal="Mehr-/Mindermengenabrechnung",
         description="",
         roles=["NB", "MGV"],
-        postconditions_failure=[],
+        postconditions_failure=["Abrechnung abgelehnt"],
         failure_cases=["Menge falsch berechnet.", "Menge mit falschem Preis bewertet."],
     )
     back = UseCase.model_validate(uc.model_dump())
     assert back.failure_cases == ["Menge falsch berechnet.", "Menge mit falschem Preis bewertet."]
-    assert back.postconditions_failure == []
-    assert UseCase(goal="g", description="d", roles=[]).failure_cases == []
+    assert back.postconditions_failure == ["Abrechnung abgelehnt"]
+    assert UseCase(goal="g", description="d", roles=[]).failure_cases is None
