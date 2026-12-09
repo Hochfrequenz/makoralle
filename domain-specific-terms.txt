@@ -10,3 +10,4 @@ oder
 offen
 tages
 vor
+objekt
