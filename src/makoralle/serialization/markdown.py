@@ -622,6 +622,11 @@ def yaml_to_markdown(  # pylint: disable=too-many-locals,too-many-branches,too-m
             for p in uc["postconditions_failure"]:
                 lines.append(f"    - {p}")
             lines.append("")
+        if uc.get("failure_cases"):
+            lines.append('??? failure "Failure cases"')
+            for p in uc["failure_cases"]:
+                lines.append(f"    - {p}")
+            lines.append("")
         if uc.get("additional_requirements"):
             lines.append('??? note "Additional Requirements"')
             for r in uc["additional_requirements"]:

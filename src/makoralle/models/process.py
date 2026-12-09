@@ -190,6 +190,9 @@ class UseCase(BaseModel):
     triggers: list[str] = []
     postconditions_success: list[str] = []
     postconditions_failure: list[str] = []
+    failure_cases: list[str] = []
+    """The "Fehlerfälle" row (MMMA spells it "Fehlerfall"): what can go wrong, as opposed to
+    ``postconditions_failure``, the state after it went wrong ("Nachbedingung im Fehlerfall")."""
     additional_requirements: list[str] = []
 
 
