@@ -252,3 +252,35 @@ def test_real_prose_that_is_short_or_contains_a_dash_survives() -> None:
     assert short["deadline"] == "1 WT"
     (dashed,) = _payload({"nr": 1, "deadline": "Unverzüglich — spätestens 2 WT"})["steps"]
     assert dashed["deadline"] == "Unverzüglich — spätestens 2 WT"
+
+
+def test_a_step_with_pids_of_several_formats_names_each_pids_format() -> None:
+    """makoralle#133: `bestellung_einer_konfiguration_vom_nb_oder_lf_an_msb` step 2 carries 15004 (QUOTES) and
+    21033 (IFTSTA) under one `format: QUOTES`. The input names each PID's format, from efoli."""
+    step = _payload({"nr": 2, "format": "QUOTES", "pid_refs": [15004, 21033]})["steps"][0]
+    assert step["format"] == "QUOTES"
+    assert step["pid_formats"] == {"15004": "QUOTES", "21033": "IFTSTA"}
+
+
+def test_a_step_whose_pids_share_a_format_has_no_pid_formats() -> None:
+    """The key is only there where it says something, so every other step's input is unchanged."""
+    step = _payload({"nr": 1, "format": "UTILMD", "pid_refs": [55001, 55002]})["steps"][0]
+    assert "pid_formats" not in step
+
+
+def test_pid_formats_survive_canonical_json() -> None:
+    payload = _payload({"nr": 3, "format": "ORDERS", "pid_refs": [17005, 21032]})
+    assert json.loads(canonical_json(payload))["steps"][0]["pid_formats"] == {"17005": "ORDERS", "21032": "IFTSTA"}
+
+
+def test_utilmd_of_different_sparten_counts_as_one_format() -> None:
+    """55001 is UTILMDS and 44139 UTILMDG to efoli; both fold to UTILMD, so the step does not mix formats."""
+    step = _payload({"nr": 1, "format": "UTILMD", "pid_refs": [55001, 44139]})["steps"][0]
+    assert "pid_formats" not in step
+
+
+def test_a_pid_efoli_does_not_know_is_left_out_of_the_map() -> None:
+    """70095 (SSQNOT) is unknown to efoli; on a step without `format` it gets no entry, and makrake falls back to
+    the step's `format` for it."""
+    step = _payload({"nr": 1, "pid_refs": [70095, 13002, 19101]})["steps"][0]
+    assert step["pid_formats"] == {"13002": "MSCONS", "19101": "ORDRSP"}
