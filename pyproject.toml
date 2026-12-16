@@ -36,7 +36,7 @@ tests = [
     "lxml==6.2.1"  # BPMN output validation against the official BPMN 2.0 XSD
 ]
 linting = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
 ]
 type_check = [
     "mypy==2.4.1",
