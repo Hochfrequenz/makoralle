@@ -13,20 +13,25 @@ models into the output formats used downstream:
 - **WSD** – the [websequencediagrams](https://www.websequencediagrams.com/) DSL for sequence diagrams
 - **BPMN** – business process model XML
 - **Markdown** – human-readable process documentation
+- **makrake JSON** – sequence diagram input for the makrake SVG renderer
 
-It is the shared, dependency-light foundation (only `pydantic` and `PyYAML`) consumed by
-the private `makorele` parser and by the process-documentation webapp.
+The private `makorele` parser uses these models to validate parsed data. The
+serializers produce the files used by the downstream publishing pipeline.
 
 ## Separation of concerns
 
-Part of the Hochfrequenz MaKo tooling — **four repositories, one responsibility each**:
+Each package serves a different part of the Hochfrequenz MaKo tooling.
 
-- **[makoralle](https://github.com/Hochfrequenz/makoralle)** (public, [PyPI](https://pypi.org/project/makoralle/)) — the **data model** + serializers. ← **this repo**
+- **makoralle** provides the Python models and serializers ([PyPI](https://pypi.org/project/makoralle/)).
+- **[makuna](https://github.com/Hochfrequenz/makuna)** (private, requires repository access)
+  provides corresponding Rust models for processes, deadlines, and decision trees.
+  A makoralle `Process` can contain several sequence diagrams. A makuna
+  `ProcessTemplate` represents one variant and can carry its control-flow graph.
 - **[makorele](https://github.com/Hochfrequenz/makorele)** (private) — the **parser** (BDEW PDFs → validated models).
 - **[machine-readable_mako-prozesse](https://github.com/Hochfrequenz/machine-readable_mako-prozesse)** (private) — the generated **dataset**, consumed at a pinned tag.
-- **[mako_prozesse](https://github.com/Hochfrequenz/mako_prozesse)** — the **web app** that presents the dataset.
-
-Dependencies flow one way: `makorele` → `makoralle`; the dataset is produced by the tooling and consumed by the web app at a pinned tag. `makoralle` imports neither the parser nor the app.
+- **makrake** (private) renders sequence diagrams as SVG. It accepts the JSON produced by
+  [`makoralle.webapp_export.export_makrake_inputs`](https://github.com/Hochfrequenz/makoralle/blob/main/src/makoralle/webapp_export.py).
+- **[mako_prozesse](https://github.com/Hochfrequenz/mako_prozesse)** (private) — the **web app** that presents the dataset.
 
 ## Installation
 
@@ -41,12 +46,12 @@ The public serialization API is exposed at the package root and resolved lazily
 eagerly pull in the serialization stack):
 
 ```python
-from makoralle import emit_yaml, emit_wsd, emit_markdown, emit_bpmn
-from makoralle.models.process import Process
+from makoralle import emit_wsd, process_to_yaml
 
-# build or load a Process model, then serialize it
-yaml_text = emit_yaml(process)
-wsd_text = emit_wsd(process.sequence_diagrams[0])
+# process is a loaded makoralle.models.process.Process
+yaml_text = process_to_yaml(process)
+if process.sequence_diagram is not None:
+    wsd_text = emit_wsd(process.sequence_diagram)
 ```
 
 The models live under `makoralle.models` (`process`, `ebd`, `pid`, `activity`, `chunk`,
