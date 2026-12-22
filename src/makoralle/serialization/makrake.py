@@ -33,7 +33,7 @@ import re
 from typing import Any
 
 from makoralle.models.deadline import deadline_from_rule
-from makoralle.models.process import REF_MARKER_PREFIX, DeadlineRule
+from makoralle.models.process import REF_MARKER_PREFIX, DeadlineRule, SDFragment, SDNote, branch_at
 from makoralle.pid_format import format_of_pid
 from makoralle.ref_links import ref_target_id
 
@@ -159,6 +159,35 @@ def _fragment(fragment: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _note(note: dict[str, Any], fragments: list[dict[str, Any]], diagram_id: str) -> dict[str, Any]:
+    """One note, in makrake's ``Note`` shape.
+
+    A note that stands in a fragment branch carries ``branch_path``, one ``{"fragment", "branch"}``
+    pair per nesting level, and a null ``after_step``. The pairs are 0-based positions in the
+    ``fragments`` and ``branches`` of this same payload, which keeps the order of the model.
+    ``[{"fragment": 0, "branch": 1}]`` is the second branch of the first fragment;
+    ``[{"fragment": 0, "branch": 1}, {"fragment": 0, "branch": 0}]`` is the first branch of the
+    first fragment nested in it. Every other note has no such key, so its input stays as it was.
+
+    Raises :class:`ValueError` on a path that leads nowhere, like the model does: drawn without its
+    branch, the note would claim to hold for the whole diagram.
+    """
+    out: dict[str, Any] = {
+        "position": note.get("position") or "over",
+        "participants": list(note.get("participants") or []),
+        "text": note.get("text") or "",
+        "after_step": note.get("after_step"),
+    }
+    if note.get("branch_path") is None:
+        return out
+    try:
+        path = SDNote.model_validate({**out, "branch_path": note["branch_path"]}).branch_path or []
+        branch_at([SDFragment.model_validate(f) for f in fragments], path)
+    except ValueError as e:
+        raise ValueError(f"{diagram_id}: note {out['text']!r}: {e}") from e
+    return {**out, "branch_path": [ref.model_dump() for ref in path]}
+
+
 #: A lane named as a role with a qualifier in brackets: ``MSB (MSBN)``, ``LF (E/G)``.
 _QUALIFIED_LANE = re.compile(r"^(?P<role>[^()]+?)\s*\((?P<qualifier>[^()]+)\)$")
 
@@ -232,15 +261,7 @@ def makrake_diagram(diagram: dict[str, Any], *, diagram_id: str, name: str) -> d
         "participants": list(diagram.get("participants") or []),
         "steps": [_step(s) for s in (diagram.get("steps") or [])],
         "fragments": [_fragment(f) for f in (diagram.get("fragments") or [])],
-        "notes": [
-            {
-                "position": note.get("position") or "over",
-                "participants": list(note.get("participants") or []),
-                "text": note.get("text") or "",
-                "after_step": note.get("after_step"),
-            }
-            for note in (diagram.get("notes") or [])
-        ],
+        "notes": [_note(n, diagram.get("fragments") or [], diagram_id) for n in (diagram.get("notes") or [])],
     }
     # Only where a lane is relabelled, so every other diagram's input stays byte-identical.
     if labels := participant_labels(diagram):
