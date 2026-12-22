@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from collections.abc import Callable, Sequence
+from typing import Any, Literal, TypeVar
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, model_validator
 
 from makoralle.models.codeliste import Codeliste
 from makoralle.models.ebd import DecisionTree
@@ -157,11 +158,12 @@ class SDFragment(BaseModel):
 class SDBranchRef(BaseModel):
     """One level of a path to a branch: a fragment of the enclosing list, and one of its branches.
 
-    Both are 0-based positions, in ``fragments`` and in ``SDFragment.branches``.
+    Both are 0-based positions, in ``fragments`` and in ``SDFragment.branches``. Whether they exist is
+    checked where the path is followed (:func:`follow_path`), which can name the note.
     """
 
-    fragment: int = Field(ge=0)
-    branch: int = Field(ge=0)
+    fragment: int
+    branch: int
 
 
 class SDNote(BaseModel):
@@ -171,7 +173,7 @@ class SDNote(BaseModel):
     participants: list[str]
     text: str
     after_step: int | None = None
-    branch_path: list[SDBranchRef] | None = Field(default=None, min_length=1)
+    branch_path: list[SDBranchRef] | None = None
     """The fragment branch the note stands in, at the top of it, as the path from the diagram's
     fragments down to that branch (:func:`branch_at`). It says what ``after_step`` cannot: that a
     note belongs to a branch without steps, such as an ``[else]`` in which nothing further happens.
@@ -188,25 +190,44 @@ class SDNote(BaseModel):
         return self
 
 
+_Fragment = TypeVar("_Fragment")
+_Branch = TypeVar("_Branch")
+
+
+def follow_path(
+    fragments: Sequence[_Fragment],
+    path: Sequence[SDBranchRef],
+    branches_of: Callable[[_Fragment], Sequence[_Branch]],
+    fragments_of: Callable[[_Branch], Sequence[_Fragment]],
+) -> _Branch:
+    """:func:`branch_at` for any shape of fragments; the two callables read one level of it.
+
+    Positions are checked against both ends: Python would count a negative one from the end of the
+    list, and a reference can turn negative after it was validated.
+    """
+    branch: _Branch | None = None
+    for depth, ref in enumerate(path):
+        if not 0 <= ref.fragment < len(fragments):
+            raise ValueError(f"branch_path[{depth}]: no fragment {ref.fragment}, there are {len(fragments)}")
+        branches = branches_of(fragments[ref.fragment])
+        if not 0 <= ref.branch < len(branches):
+            raise ValueError(
+                f"branch_path[{depth}]: no branch {ref.branch} in fragment {ref.fragment}, there are {len(branches)}"
+            )
+        branch = branches[ref.branch]
+        fragments = fragments_of(branch)
+    if branch is None:
+        raise ValueError("branch_path is empty")
+    return branch
+
+
 def branch_at(fragments: list[SDFragment], path: list[SDBranchRef]) -> SDBranch:
     """The branch ``path`` leads to, starting at a diagram's top-level ``fragments``.
 
     Raises :class:`ValueError` if ``path`` is empty or names a fragment or branch that does not exist.
     """
-    branch: SDBranch | None = None
-    for depth, ref in enumerate(path):
-        if ref.fragment >= len(fragments):
-            raise ValueError(f"branch_path[{depth}]: no fragment {ref.fragment}, there are {len(fragments)}")
-        branches = fragments[ref.fragment].branches
-        if ref.branch >= len(branches):
-            raise ValueError(
-                f"branch_path[{depth}]: no branch {ref.branch} in fragment {ref.fragment}, there are {len(branches)}"
-            )
-        branch = branches[ref.branch]
-        fragments = branch.fragments
-    if branch is None:
-        raise ValueError("branch_path is empty")
-    return branch
+    found: SDBranch = follow_path(fragments, path, lambda fragment: fragment.branches, lambda branch: branch.fragments)
+    return found
 
 
 class SequenceDiagram(BaseModel):

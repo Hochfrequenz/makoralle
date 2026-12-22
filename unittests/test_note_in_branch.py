@@ -163,7 +163,7 @@ def test_branch_at_rejects_an_empty_path() -> None:
 
 
 _INVALID = [
-    pytest.param([], {}, "at least 1 item", id="empty-path"),
+    pytest.param([], {}, "branch_path is empty", id="empty-path"),
     pytest.param([{"fragment": 1, "branch": 0}], {}, r"branch_path\[0\]: no fragment 1", id="no-such-fragment"),
     pytest.param([{"fragment": 0, "branch": 2}], {}, r"branch_path\[0\]: no branch 2", id="no-such-branch"),
     pytest.param(
@@ -179,8 +179,8 @@ _INVALID = [
         id="no-such-nested-branch",
     ),
     # Python would count these from the end of the list and find a branch.
-    pytest.param([{"fragment": -1, "branch": 0}], {}, "greater than or equal to 0", id="negative-fragment"),
-    pytest.param([{"fragment": 0, "branch": -1}], {}, "greater than or equal to 0", id="negative-branch"),
+    pytest.param([{"fragment": -1, "branch": 0}], {}, "no fragment -1", id="negative-fragment"),
+    pytest.param([{"fragment": 0, "branch": -1}], {}, "no branch -1", id="negative-branch"),
     pytest.param([{"fragment": 0}], {}, "Field required", id="half-a-pair"),
     pytest.param(_OUTER_ELSE, {"after_step": 1}, "has both an after_step and a branch_path", id="two-anchors"),
 ]
@@ -198,6 +198,29 @@ def test_the_makrake_export_rejects_the_same_anchors(path: Any, note: dict[str, 
     with pytest.raises(ValueError, match=message) as error:
         _payload(_diagram(path, **note))
     assert str(error.value).startswith("beispiel: note 'Hinweis': ")
+
+
+@pytest.mark.parametrize("path", [[], [{"fragment": -1, "branch": 0}], [{"fragment": 0, "branch": -1}]])
+def test_the_model_names_the_note_of_an_empty_or_negative_path(path: list[dict[str, int]]) -> None:
+    with pytest.raises(ValidationError, match="note 'Hinweis': branch_path"):
+        SequenceDiagram.model_validate(_diagram(path))
+
+
+@pytest.mark.parametrize("field", ["fragment", "branch"])
+def test_a_reference_made_negative_after_construction_is_rejected(field: str) -> None:
+    """Pydantic neither validates assignment nor validates a model instance again, so the lookup has to."""
+    ref = SDBranchRef(fragment=0, branch=0)
+    note = SDNote(position="over", participants=["B"], text="Hinweis", branch_path=[ref])
+    setattr(ref, field, -1)
+    fragments = SequenceDiagram.model_validate(_diagram()).fragments
+    with pytest.raises(ValueError, match=f"no {field} -1"):
+        branch_at(fragments, [ref])
+    with pytest.raises(ValidationError, match=f"note 'Hinweis': .*no {field} -1"):
+        SequenceDiagram.model_validate({**_diagram(), "notes": [note]})
+    diagram = _diagram()
+    diagram["notes"] = [{"position": "over", "participants": ["B"], "text": "Hinweis", "branch_path": [ref]}]
+    with pytest.raises(ValueError, match=f"beispiel: note 'Hinweis': .*no {field} -1"):
+        _payload(diagram)
 
 
 def test_a_bad_path_names_the_file_and_the_note(tmp_path: pathlib.Path) -> None:
@@ -223,6 +246,15 @@ def test_the_makrake_input_carries_the_path(path: list[dict[str, int]]) -> None:
         branch = fragments[ref["fragment"]]["branches"][ref["branch"]]
         fragments = branch["fragments"]
     assert (branch["guard"], branch["step_numbers"], branch["fragments"]) == ("else", [], [])
+
+
+def test_the_makrake_export_resolves_the_path_on_the_shape_it_writes() -> None:
+    """``fragments: null`` and ``branches: null`` are empty lists to the exporter, with a note in a branch too."""
+    diagram = _diagram(_OUTER_ELSE)
+    diagram["fragments"][0]["branches"][1]["fragments"] = None
+    diagram["fragments"].append({"type": "alt", "branches": [{"condition": "c", "fragments": None}]})
+    diagram["fragments"].append({"type": "opt", "branches": None})
+    assert _payload(diagram)["notes"][-1]["branch_path"] == _OUTER_ELSE
 
 
 @pytest.mark.parametrize("explicit_null", [False, True])

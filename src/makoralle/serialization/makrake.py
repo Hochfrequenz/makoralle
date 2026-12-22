@@ -33,7 +33,7 @@ import re
 from typing import Any
 
 from makoralle.models.deadline import deadline_from_rule
-from makoralle.models.process import REF_MARKER_PREFIX, DeadlineRule, SDFragment, SDNote, branch_at
+from makoralle.models.process import REF_MARKER_PREFIX, DeadlineRule, SDNote, follow_path
 from makoralle.pid_format import format_of_pid
 from makoralle.ref_links import ref_target_id
 
@@ -169,6 +169,7 @@ def _note(note: dict[str, Any], fragments: list[dict[str, Any]], diagram_id: str
     ``[{"fragment": 0, "branch": 1}, {"fragment": 0, "branch": 0}]`` is the first branch of the
     first fragment nested in it. Every other note has no such key, so its input stays as it was.
 
+    ``fragments`` are the payload's, so the path is followed through exactly what the renderer gets.
     Raises :class:`ValueError` on a path that leads nowhere, like the model does: drawn without its
     branch, the note would claim to hold for the whole diagram.
     """
@@ -182,7 +183,7 @@ def _note(note: dict[str, Any], fragments: list[dict[str, Any]], diagram_id: str
         return out
     try:
         path = SDNote.model_validate({**out, "branch_path": note["branch_path"]}).branch_path or []
-        branch_at([SDFragment.model_validate(f) for f in fragments], path)
+        follow_path(fragments, path, lambda fragment: fragment["branches"], lambda branch: branch["fragments"])
     except ValueError as e:
         raise ValueError(f"{diagram_id}: note {out['text']!r}: {e}") from e
     return {**out, "branch_path": [ref.model_dump() for ref in path]}
@@ -255,13 +256,14 @@ def makrake_diagram(diagram: dict[str, Any], *, diagram_id: str, name: str) -> d
     without one renders as an unlinked box. Resolution needs every process in scope, so it
     belongs to the caller, not here.
     """
+    fragments = [_fragment(f) for f in (diagram.get("fragments") or [])]
     payload: dict[str, Any] = {
         "id": diagram_id,
         "name": name,
         "participants": list(diagram.get("participants") or []),
         "steps": [_step(s) for s in (diagram.get("steps") or [])],
-        "fragments": [_fragment(f) for f in (diagram.get("fragments") or [])],
-        "notes": [_note(n, diagram.get("fragments") or [], diagram_id) for n in (diagram.get("notes") or [])],
+        "fragments": fragments,
+        "notes": [_note(n, fragments, diagram_id) for n in (diagram.get("notes") or [])],
     }
     # Only where a lane is relabelled, so every other diagram's input stays byte-identical.
     if labels := participant_labels(diagram):
