@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from makoralle.models.deadline import (
     _KIND_BY_TYPE,
+    _SECOND_SENTENCE,
     Anchor,
     Deadline,
     DeadlineAlternative,
@@ -645,9 +646,136 @@ def test_a_terminiert_zahlungsziel_stays_complete() -> None:
     assert lifted is not None and lifted.coverage == "complete"
 
 
-def test_an_unverzueglich_without_a_latest_bound_stays_complete() -> None:
-    lifted = deadline_from_rule(DeadlineRule(type="unverzüglich", raw="Unverzüglich nach Kenntnisnahme."))
-    assert lifted is not None and lifted.coverage == "complete"
+def _coverage(raw: str, **fields: Any) -> str:
+    lifted = deadline_from_rule(DeadlineRule(raw=raw, **({"type": "unverzüglich"} | fields)))
+    assert lifted is not None
+    return lifted.coverage
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["", "Unverzüglich", "Unverzüglich.", "unverzüglich", " Unverzüglich ! ", "Sofort.", "Unmittelbar"],
+)
+def test_a_plain_unverzueglich_is_complete(raw: str) -> None:
+    """`{u}` says all of it (makoralle#149)."""
+    assert deadline_tag(DeadlineRule(type="unverzüglich", raw=raw)) == "{u}"
+    assert _coverage(raw) == "complete"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        # a further bound; the first is the example of makoralle#149
+        "Unverzüglich nach dem ÜZ von Nr. 1, nicht vor 05:00 Uhr des 1. WT.",
+        "Unverzüglich, nicht vor 05:00 Uhr.",
+        "Unverzüglich innerhalb von 2 WT.",
+        # an event as the start: `{u}` is "unverzüglich, with no anchor and no bound"
+        "Unverzüglich nach Kenntnisnahme",
+        "Sofort nach Kenntnisnahme.",
+        "Unverzüglich, nach Eingang der Meldung.",
+        "Unverzüglich nach Eingang der Meldung.",
+        "Unverzüglich nach Eingang der Meldung innerhalb des Marktgebiets.",
+        "Unverzüglich nach Ablauf der Widerspruchsfrist.",
+        "Unverzüglich nach Feststellung eines Fehlers im Profil bzw. Profilschar",
+        "Unverzüglich nachdem der Vorgang abgeschlossen ist.",
+        "Unverzüglich bei Eintreten einer Änderung",
+        # a step as the start, which the rule does not hold
+        "Unverzüglich nach Schritt 2.",
+        "Unverzüglich nach dem ÜZ von Nr. 1.",
+        "Unverzüglich nach dem ÜZ von Nr. 1 und ggf. 4. des Use-Cases „Muster“",
+        # a condition, alone and after a start
+        "Unverzüglich, wenn keine Zuordnung besteht.",
+        "Unverzüglich nach Eingang der Meldung, sofern die Meldung Fehler enthält.",
+        "Unverzüglich nach Kenntnisnahme. Sofern nichts anderes gilt.",
+        # how often
+        "Unverzüglich nach der stündlichen Messung im Stundentakt.",
+    ],
+)
+def test_a_bare_u_for_a_text_that_says_more_is_partial(raw: str) -> None:
+    """The tag stays `{u}`, so the rest of the sentence is only in the text (makoralle#149)."""
+    assert deadline_tag(DeadlineRule(type="unverzüglich", raw=raw)) == "{u}"
+    assert _coverage(raw) == "partial"
+
+
+@pytest.mark.parametrize(
+    ("raw", "event", "expected"),
+    [
+        ("Unmittelbar nach Nr. 3.", None, "complete"),
+        ("Unverzüglich nach Prozessschritt 3", None, "complete"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3.", "ÜZ", "complete"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3.", None, "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3.", "ÜT", "partial"),
+        ("Unverzüglich nach Nr. 4.", None, "partial"),
+        ("Unverzüglich nach Nr. 3 und Nr. 4.", None, "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3, nicht vor 05:00 Uhr des 1. WT.", "ÜZ", "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3, sofern es sich um eine Ablehnung handelt.", "ÜZ", "partial"),
+        ("Unverzüglich nach Nr. 3, wenn der Vorgang gescheitert ist.", None, "partial"),
+    ],
+)
+def test_an_unverzueglich_with_a_step_in_its_tag(raw: str, event: str | None, expected: str) -> None:
+    """`{u #3}` / `{u ÜZ#3}` say the start, and nothing else."""
+    assert _coverage(raw, reference_step=3, reference_event=event) == expected
+
+
+def test_a_recurrence_the_tag_shows_is_not_more() -> None:
+    assert _coverage("Unverzüglich, täglich.", recurring=True, recurrence="täglich") == "complete"
+    assert _coverage("Unverzüglich, werktäglich.", recurring=True, recurrence="täglich") == "partial"
+    assert _coverage("Unverzüglich, täglich.") == "partial"
+
+
+@pytest.mark.parametrize(
+    ("raw", "step", "expected"),
+    [
+        ("", None, "complete"),
+        ("Parallel", None, "complete"),
+        # the comment on makoralle#149: the diagram has no step 77, so the tag is a bare `{∥}`
+        ("Parallel zu Nr. 77.", None, "partial"),
+        ("Zeitgleich mit der Meldung.", None, "partial"),
+        ("Parallel zu Nr. 3.", 3, "complete"),
+        ("Gleichzeitig mit Prozessschritt 3", 3, "complete"),
+        ("Zeitgleich mit Prozessschritt 3 Mitteilung Ergebnis.", 3, "complete"),
+        ("Parallel zu Nr. 3 und Nr. 4.", 3, "partial"),
+        ("Parallel zu Nr. 3, spätestens 2 WT nach Eingang der Meldung.", 3, "partial"),
+        ("Parallel zu Nr. 3, sofern eine Meldung vorliegt.", 3, "partial"),
+    ],
+)
+def test_a_parallel_is_complete_only_if_its_tag_names_the_step(raw: str, step: int | None, expected: str) -> None:
+    tag = "{∥#3}" if step else "{∥}"
+    assert deadline_tag(DeadlineRule(type="parallel", reference_step=step, raw=raw)) == tag
+    assert _coverage(raw, type="parallel", reference_step=step) == expected
+
+
+def test_a_parallel_tag_reads_its_step_from_every_slot_the_lift_uses() -> None:
+    """`{∥#3}` in each case, also where the lift files the step beside an anchor or an offset."""
+    fields: list[dict[str, Any]] = [{"anchor": "Zahlungsziel"}, {"business_days": 2}]
+    for extra in fields:
+        rule = DeadlineRule(type="parallel", reference_step=3, raw="Parallel zu Nr. 3.", **extra)
+        assert deadline_tag(rule) == "{∥#3}"
+        assert _coverage(rule.raw, type="parallel", reference_step=3, **extra) == "complete"
+
+
+_BOUND: dict[str, Any] = {"business_days": 1, "reference_step": 1, "reference_event": "ÜT"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "fields", "expected"),
+    [
+        ("Unverzüglich, spätestens jedoch 1 WT nach Eingang der Meldung.", _BOUND, "complete"),
+        ("Unverzüglich, jedoch spätester ÜT ist der 1. WT nach dem ÜT von Nr. 1.", _BOUND, "complete"),
+        ("Unverzüglich, spätestens 07:00 Uhr.", {"latest_time": "07:00"}, "complete"),
+        # `{u ≤1WT nach ÜT#1}` shows the bound, not the start in front of it
+        ("Unverzüglich nach Kenntnisnahme, spätestens 1 WT nach dem ÜT von Nr. 1.", _BOUND, "partial"),
+        ("Unverzüglich nach dem ÜT von Nr. 1, jedoch spätester ÜT ist der 1. WT nach Nr. 1.", _BOUND, "partial"),
+        ("Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1, wenn eine Meldung vorliegt.", _BOUND, "partial"),
+        ("Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1, nicht vor der Meldung.", _BOUND, "partial"),
+        ("Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1 und Nr. 5.", _BOUND, "partial"),
+        ("Unverzüglich, spätestens 07:00 Uhr des 1. WT nach dem ÜT von Nr. 1.", _BOUND, "partial"),
+        ("Unverzüglich, spätestens 07:00 Uhr, 1. WT", {"latest_time": "07:00"}, "partial"),
+        ("Unverzüglich, spätestens 1 WT nach Eingang der Meldung.", {"business_days": 1}, "partial"),
+    ],
+)
+def test_an_unverzueglich_with_a_bound_in_its_tag(raw: str, fields: dict[str, Any], expected: str) -> None:
+    assert _coverage(raw, **fields) == expected
 
 
 def test_the_tag_is_unchanged_by_the_widened_coverage() -> None:
@@ -687,20 +815,6 @@ def test_the_308_case_split_keeps_its_bare_tag() -> None:
     assert deadline_tag(DeadlineRule(type="unverzüglich", raw=_CASE_SPLIT_308)) == "{u}"
 
 
-@pytest.mark.parametrize(
-    "raw",
-    [
-        "Unverzüglich",
-        "Unverzüglich nach Feststellung eines Fehlers im Profil bzw. Profilschar",
-        "Unverzüglich nach dem ÜZ von Nr. 2, sofern es sich um eine Ablehnung des Lieferscheins handelt.",
-        "Unverzüglich nach dem ÜZ von Nr. 5, sofern in Nr. 2 oder Nr. 4 die Zahlung bestätigt wurde.",
-    ],
-)
-def test_a_single_clause_unverzueglich_stays_complete(raw: str) -> None:
-    lifted = deadline_from_rule(DeadlineRule(type="unverzüglich", raw=raw))
-    assert lifted is not None and lifted.coverage == "complete"
-
-
 def test_an_unverzueglich_with_a_bound_in_its_tag_stays_complete_despite_the_second_pattern() -> None:
     """`{u ≤5WT nach ÜT#1}`: "10. WT"-style stops and "Nr. 1" must not read as a second sentence."""
     rule = DeadlineRule(
@@ -735,15 +849,8 @@ def test_a_terminiert_with_a_second_sentence_is_not_read_by_the_unverzueglich_pa
     ],
 )
 def test_an_abbreviation_before_a_capital_is_not_a_second_sentence(raw: str) -> None:
-    lifted = deadline_from_rule(DeadlineRule(type="unverzüglich", raw=raw))
-    assert lifted is not None and lifted.coverage == "complete"
-
-
-def test_a_second_sentence_that_opens_with_a_condition_stays_complete() -> None:
-    """A condition scopes whether the step happens; it is not a second timing clause."""
-    raw = "Unverzüglich nach Kenntnisnahme. Sofern nichts anderes gilt."
-    lifted = deadline_from_rule(DeadlineRule(type="unverzüglich", raw=raw))
-    assert lifted is not None and lifted.coverage == "complete"
+    """The pattern itself: the ratings of these texts are decided by "nach Kenntnisnahme"."""
+    assert _SECOND_SENTENCE.search(raw) is None
 
 
 @pytest.mark.parametrize(
@@ -774,7 +881,8 @@ def test_an_unverzueglich_nach_ablauf_des_wt_is_partial(raw: str) -> None:
     assert deadline_tag(rule) == "{u}"
 
 
-def test_an_unverzueglich_nach_ablauf_with_the_offset_in_the_rule_stays_complete() -> None:
+def test_an_unverzueglich_nach_ablauf_with_the_offset_in_the_rule_is_partial() -> None:
+    """The tag `{u ≤10WT}` shows neither the Bilanzierungsmonat nor that the 10. WT is the start."""
     rule = DeadlineRule(
         type="unverzüglich",
         business_days=10,
@@ -782,23 +890,9 @@ def test_an_unverzueglich_nach_ablauf_with_the_offset_in_the_rule_stays_complete
         anchor="Bilanzierungsmonat",
         raw="Unverzüglich nach Ablauf des 10. WT vor Bilanzierungsmonat.",
     )
+    assert deadline_tag(rule) == "{u ≤10WT}"
     lifted = deadline_from_rule(rule)
-    assert lifted is not None and lifted.coverage == "complete"
-
-
-@pytest.mark.parametrize(
-    "raw",
-    [
-        "Unverzüglich nach Eingang der Meldung.",
-        "Unverzüglich nach dem ÜZ von Nr. 1.",
-        "Unverzüglich nach Ablauf der Widerspruchsfrist.",
-        "Unverzüglich nach Eingang der Meldung innerhalb des Marktgebiets.",
-    ],
-)
-def test_an_unverzueglich_nach_a_trigger_stays_complete(raw: str) -> None:
-    """Only the "Ablauf des N. WT" date bound is drawn; a bare trigger is what `{u}` already says."""
-    lifted = deadline_from_rule(DeadlineRule(type="unverzüglich", raw=raw))
-    assert lifted is not None and lifted.coverage == "complete"
+    assert lifted is not None and lifted.coverage == "partial"
 
 
 @pytest.mark.parametrize(
@@ -831,3 +925,31 @@ def test_a_terminiert_zahlungsziel_with_more_content_stays_partial(raw: str) -> 
     rule = DeadlineRule(type="terminiert", anchor="Zahlungsziel", raw=raw)
     lifted = deadline_from_rule(rule)
     assert lifted is not None and lifted.coverage == "partial"
+
+
+def test_a_parallel_tag_shows_no_event() -> None:
+    """`{∥#3}` names the step, not its ÜT or ÜZ."""
+    rule = DeadlineRule(type="parallel", reference_step=3, reference_event="ÜZ", raw="Parallel zu dem ÜZ von Nr. 3.")
+    assert deadline_tag(rule) == "{∥#3}"
+    assert _coverage(rule.raw, type="parallel", reference_step=3, reference_event="ÜZ") == "partial"
+
+
+_CLOCK_ONLY: dict[str, Any] = {"reference_step": 3, "reference_event": "ÜZ", "latest_time": "07:00"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 07:00 Uhr.", "complete"),
+        ("Unverzüglich nach Nr. 3, jedoch spätestens 07:00 Uhr.", "complete"),
+        ("Unverzüglich, spätestens jedoch 07:00 Uhr.", "complete"),
+        ("Unverzüglich nach dem ÜT von Nr. 3, spätestens 07:00 Uhr.", "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 4, spätestens 07:00 Uhr.", "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 09:00 Uhr.", "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 07:00 Uhr, sofern möglich.", "partial"),
+    ],
+)
+def test_a_start_on_the_tag_beside_a_clock_bound(raw: str, expected: str) -> None:
+    """`{u ÜZ#3 ≤07:00}` says the start and the time."""
+    assert deadline_tag(DeadlineRule(type="unverzüglich", raw=raw, **_CLOCK_ONLY)) == "{u ÜZ#3 ≤07:00}"
+    assert _coverage(raw, **_CLOCK_ONLY) == expected
