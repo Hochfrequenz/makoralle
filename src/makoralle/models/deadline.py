@@ -464,7 +464,11 @@ def _beyond_the_tag(raw: str, alternative: DeadlineAlternative) -> str | None:
         return None
     backstop = alternative.backstop
     if alternative.kind == "immediate" and backstop is not None:
-        if backstop.offset is not None or backstop.latest_time is not None:
+        start = alternative.immediacy
+        if backstop.offset is None and backstop.latest_time and start and start.steps:
+            # `{u ÜZ#3 ≤07:00}` shows the time; the rest has to be what `{u ÜZ#3}` says
+            raw = re.sub(rf"[\s,]+(?:jedoch\s+)?spätestens\s+{backstop.latest_time}\s+Uhr", "", raw)
+        elif backstop.offset is not None or backstop.latest_time is not None:
             return _beyond_the_bound(raw, backstop)
         if backstop.recurrence is not None:  # `{u täglich}` shows the word
             raw = re.sub(rf"[\s,]*\b{backstop.recurrence}\b", "", raw, flags=re.I)
@@ -479,7 +483,8 @@ def _beyond_the_tag(raw: str, alternative: DeadlineAlternative) -> str | None:
         shown = [anchor.established_by]  # `{∥#n}` also reads the step from here
     if named is None or anchor is None or shown != [int(named["step"])]:
         return "a start, a condition, a bound or a step stated in prose that the tag does not show"
-    if alternative.kind == "immediate" and named["event"] not in (None, anchor.event):
+    shown_event = anchor.event if alternative.kind == "immediate" else None  # `{∥#n}` shows none
+    if named["event"] not in (None, shown_event):
         return "the event of the step stated in prose, which the tag does not show"
     return None
 
