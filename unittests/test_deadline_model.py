@@ -927,6 +927,110 @@ def test_a_terminiert_zahlungsziel_with_more_content_stays_partial(raw: str) -> 
     assert lifted is not None and lifted.coverage == "partial"
 
 
+@pytest.mark.parametrize(
+    "raw",
+    [
+        # the examples of makoralle#155
+        "Unverzüglich, täglich, spätestens 1 WT nach dem ÜT von Nr. 1.",
+        "Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1, im Fall einer Ablehnung.",
+        "Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1, höchstens 5 WT nach Lieferbeginn.",
+        # further wordings named in the review of makoralle#153
+        "Unverzüglich (nach Kenntnisnahme), spätestens 1 WT nach dem ÜT von Nr. 1.",
+        "Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1, jedoch nach Lieferbeginn.",
+        "Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1, vorausgesetzt die Meldung liegt vor.",
+        "Unverzüglich, spätestens 1 WT nach dem ÜT von Nr. 1 des Use-Cases „Muster“.",
+        # the text has to state what the tag shows
+        "Unverzüglich, spätestens 2 WT nach dem ÜT von Nr. 1.",
+        "Unverzüglich, spätestens 1 WT nach dem ÜZ von Nr. 1.",
+    ],
+)
+def test_an_unknown_wording_beside_a_bound_is_partial(raw: str) -> None:
+    assert _coverage(raw, **_BOUND) == "partial"
+
+
+@pytest.mark.parametrize("raw", ["Unverzüglich nach Nr. 3 Werktags", "Unverzüglich nach Nr. 3 Sofern möglich."])
+def test_a_capitalised_word_after_the_step_is_not_its_name(raw: str) -> None:
+    assert _coverage(raw, reference_step=3) == "partial"
+
+
+@pytest.mark.parametrize(
+    ("raw", "fields"),
+    [
+        ("Unverzüglich;", {}),
+        ("(Unverzüglich)", {}),
+        ("Unverzueglich", {}),
+        ("Unverzu\u0308glich.", {}),
+        ("Parallel zur Nr. 3", {"type": "parallel", "reference_step": 3}),
+    ],
+)
+def test_another_spelling_of_the_tag_is_complete(raw: str, fields: dict[str, Any]) -> None:
+    assert _coverage(raw, **fields) == "complete"
+
+
+_COMPLETE_TEXTS: list[tuple[str, dict[str, Any]]] = [
+    ("Unverzüglich .", {}),
+    ("Unverzüglich nach dem ÜZ von Nr. 3 .", {"reference_step": 3, "reference_event": "ÜZ"}),
+    ("Zeitgleich mit Prozessschritt 3 Mitteilung Ergebnis .", {"type": "parallel", "reference_step": 3}),
+    ("Unverzüglich , jedoch spätester ÜT ist der 1. WT nach dem ÜT von Nr. 1 .", _BOUND),
+    ("Unverzüglich , spätestens jedoch bis zum Ablauf des 1. WT nach Eingang der Nachricht des NB .", _BOUND),
+    ("Unverzüglich , spätestens am folgenden WT nach Erhalt der Anforderung .", _BOUND),
+    ("Unverzüglich , spätestens 07:00 Uhr .", {"latest_time": "07:00"}),
+]
+_UNKNOWN_PIECES = [
+    "Xyz",
+    "xyz",
+    "Werktags",
+    "täglich",
+    ", im Fall einer Ablehnung",
+    "(nach Kenntnisnahme)",
+    "höchstens 5 WT nach Lieferbeginn",
+    "und Nr. 9",
+]
+
+
+@pytest.mark.parametrize(("text", "fields"), _COMPLETE_TEXTS)
+def test_an_unknown_piece_at_any_place_is_never_complete(text: str, fields: dict[str, Any]) -> None:
+    words = text.split()
+    assert _coverage(" ".join(words), **fields) == "complete"
+    for piece in _UNKNOWN_PIECES:
+        for place in range(len(words) + 1):
+            raw = " ".join([*words[:place], piece, *words[place:]])
+            assert _coverage(raw, **fields) == "partial", raw
+
+
+@pytest.mark.parametrize(
+    ("raw", "fields"),
+    [
+        # the event this step has to meet differs from the one `{u ≤1WT nach ÜT#1}` shows
+        ("Unverzüglich, jedoch spätester ÜZ ist der 1. WT nach Nr. 1.", _BOUND),
+        ("Unverzüglich, jedoch spätester ÜZ ist der 1. WT nach Eingang der Meldung.", _BOUND),
+        ("Unverzüglich, jedoch spätester ÜZ ist der 1. WT.", _BOUND),
+        # `{∥#3}` shows no event
+        ("Parallel zu dem ÜZ von Nr. 3.", {"type": "parallel", "reference_step": 3, "reference_event": "ÜT"}),
+        # the rule holds the ÜT as the event this step has to meet
+        (
+            "Spätester ÜZ ist zum Zahlungsziel.",
+            {"type": "terminiert", "anchor": "Zahlungsziel", "reference_event": "ÜT"},
+        ),
+        # not a step
+        ("Unverzüglich nach Fortschritt 3.", {"reference_step": 3}),
+    ],
+)
+def test_another_event_or_no_step_is_partial(raw: str, fields: dict[str, Any]) -> None:
+    assert _coverage(raw, **fields) == "partial"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Unverzüglich, spätestens am 1. WT nach dem ÜT von Nr. 1.",
+        "Unverzüglich, spätestens 1 Werktag nach dem ÜT von Nr. 1.",
+    ],
+)
+def test_another_wording_of_the_same_bound_is_complete(raw: str) -> None:
+    assert _coverage(raw, **_BOUND) == "complete"
+
+
 def test_a_parallel_tag_shows_no_event() -> None:
     """`{∥#3}` names the step, not its ÜT or ÜZ."""
     rule = DeadlineRule(type="parallel", reference_step=3, reference_event="ÜZ", raw="Parallel zu dem ÜZ von Nr. 3.")
