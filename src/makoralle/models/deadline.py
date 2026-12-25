@@ -484,7 +484,11 @@ def _beyond_the_tag(raw: str, alternative: DeadlineAlternative) -> str | None:
     if alternative.kind == "immediate" and backstop is not None:
         if backstop.recurrence is not None:  # `{u täglich}` shows the word
             text = re.sub(rf"[\s,]*\b{backstop.recurrence}\b", "", text, flags=re.I)
-        if backstop.offset is not None or backstop.latest_time is not None:
+        start = alternative.immediacy
+        if backstop.offset is None and backstop.latest_time and start and start.steps:
+            # `{u ÜZ#3 ≤07:00}` shows the time; the rest has to be what `{u ÜZ#3}` says
+            text = re.sub(rf"[\s,]+(?:jedoch\s+)?spätestens(?:\s+jedoch)?\s+{backstop.latest_time}\s+Uhr", "", text)
+        elif backstop.offset is not None or backstop.latest_time is not None:
             lost = "a wording beside the bound that the tag is not known to show"
             return None if _says_only_the_bound(text, backstop) else lost
     if _ONLY_THE_WORD[alternative.kind].match(text):

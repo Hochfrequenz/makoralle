@@ -1029,3 +1029,31 @@ def test_another_event_or_no_step_is_partial(raw: str, fields: dict[str, Any]) -
 )
 def test_another_wording_of_the_same_bound_is_complete(raw: str) -> None:
     assert _coverage(raw, **_BOUND) == "complete"
+
+
+def test_a_parallel_tag_shows_no_event() -> None:
+    """`{∥#3}` names the step, not its ÜT or ÜZ."""
+    rule = DeadlineRule(type="parallel", reference_step=3, reference_event="ÜZ", raw="Parallel zu dem ÜZ von Nr. 3.")
+    assert deadline_tag(rule) == "{∥#3}"
+    assert _coverage(rule.raw, type="parallel", reference_step=3, reference_event="ÜZ") == "partial"
+
+
+_CLOCK_ONLY: dict[str, Any] = {"reference_step": 3, "reference_event": "ÜZ", "latest_time": "07:00"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 07:00 Uhr.", "complete"),
+        ("Unverzüglich nach Nr. 3, jedoch spätestens 07:00 Uhr.", "complete"),
+        ("Unverzüglich, spätestens jedoch 07:00 Uhr.", "complete"),
+        ("Unverzüglich nach dem ÜT von Nr. 3, spätestens 07:00 Uhr.", "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 4, spätestens 07:00 Uhr.", "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 09:00 Uhr.", "partial"),
+        ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 07:00 Uhr, sofern möglich.", "partial"),
+    ],
+)
+def test_a_start_on_the_tag_beside_a_clock_bound(raw: str, expected: str) -> None:
+    """`{u ÜZ#3 ≤07:00}` says the start and the time."""
+    assert deadline_tag(DeadlineRule(type="unverzüglich", raw=raw, **_CLOCK_ONLY)) == "{u ÜZ#3 ≤07:00}"
+    assert _coverage(raw, **_CLOCK_ONLY) == expected
