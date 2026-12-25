@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from collections.abc import Callable, Sequence
+from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel, model_validator
 
@@ -154,6 +155,17 @@ class SDFragment(BaseModel):
     branches: list[SDBranch]
 
 
+class SDBranchRef(BaseModel):
+    """One level of a path to a branch: a fragment of the enclosing list, and one of its branches.
+
+    Both are 0-based positions, in ``fragments`` and in ``SDFragment.branches``. Whether they exist is
+    checked where the path is followed (:func:`follow_path`), which can name the note.
+    """
+
+    fragment: int
+    branch: int
+
+
 class SDNote(BaseModel):
     """A note annotation attached to one or more participants in a sequence diagram."""
 
@@ -161,6 +173,61 @@ class SDNote(BaseModel):
     participants: list[str]
     text: str
     after_step: int | None = None
+    branch_path: list[SDBranchRef] | None = None
+    """The fragment branch the note stands in, at the top of it, as the path from the diagram's
+    fragments down to that branch (:func:`branch_at`). It says what ``after_step`` cannot: that a
+    note belongs to a branch without steps, such as an ``[else]`` in which nothing further happens.
+    A note below a step of a branch needs no path, because the step already says which branch.
+
+    A note has one anchor, so ``after_step`` and ``branch_path`` exclude each other; with neither, it
+    is a note on the whole diagram. ``None`` by default, so that a note from a file written before
+    this field re-emits byte-identically (the YAML is dumped with ``exclude_none``)."""
+
+    @model_validator(mode="after")
+    def _one_anchor(self) -> SDNote:
+        if self.after_step is not None and self.branch_path is not None:
+            raise ValueError(f"note {self.text!r} has both an after_step and a branch_path; it can have one anchor")
+        return self
+
+
+_Fragment = TypeVar("_Fragment")
+_Branch = TypeVar("_Branch")
+
+
+def follow_path(
+    fragments: Sequence[_Fragment],
+    path: Sequence[SDBranchRef],
+    branches_of: Callable[[_Fragment], Sequence[_Branch]],
+    fragments_of: Callable[[_Branch], Sequence[_Fragment]],
+) -> _Branch:
+    """:func:`branch_at` for any shape of fragments; the two callables read one level of it.
+
+    Positions are checked against both ends: Python would count a negative one from the end of the
+    list, and a reference can turn negative after it was validated.
+    """
+    branch: _Branch | None = None
+    for depth, ref in enumerate(path):
+        if not 0 <= ref.fragment < len(fragments):
+            raise ValueError(f"branch_path[{depth}]: no fragment {ref.fragment}, there are {len(fragments)}")
+        branches = branches_of(fragments[ref.fragment])
+        if not 0 <= ref.branch < len(branches):
+            raise ValueError(
+                f"branch_path[{depth}]: no branch {ref.branch} in fragment {ref.fragment}, there are {len(branches)}"
+            )
+        branch = branches[ref.branch]
+        fragments = fragments_of(branch)
+    if branch is None:
+        raise ValueError("branch_path is empty")
+    return branch
+
+
+def branch_at(fragments: list[SDFragment], path: list[SDBranchRef]) -> SDBranch:
+    """The branch ``path`` leads to, starting at a diagram's top-level ``fragments``.
+
+    Raises :class:`ValueError` if ``path`` is empty or names a fragment or branch that does not exist.
+    """
+    found: SDBranch = follow_path(fragments, path, lambda fragment: fragment.branches, lambda branch: branch.fragments)
+    return found
 
 
 class SequenceDiagram(BaseModel):
@@ -170,6 +237,16 @@ class SequenceDiagram(BaseModel):
     steps: list[SDStep]
     fragments: list[SDFragment] = []
     notes: list[SDNote] = []
+
+    @model_validator(mode="after")
+    def _note_branches_exist(self) -> SequenceDiagram:
+        for note in self.notes:
+            if note.branch_path is not None:
+                try:
+                    branch_at(self.fragments, note.branch_path)
+                except ValueError as e:
+                    raise ValueError(f"note {note.text!r}: {e}") from e
+        return self
 
 
 class NamedSD(SequenceDiagram):
