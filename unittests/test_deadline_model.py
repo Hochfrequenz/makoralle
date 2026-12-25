@@ -996,3 +996,36 @@ def test_an_unknown_piece_at_any_place_is_never_complete(text: str, fields: dict
         for place in range(len(words) + 1):
             raw = " ".join([*words[:place], piece, *words[place:]])
             assert _coverage(raw, **fields) == "partial", raw
+
+
+@pytest.mark.parametrize(
+    ("raw", "fields"),
+    [
+        # the event this step has to meet differs from the one `{u ≤1WT nach ÜT#1}` shows
+        ("Unverzüglich, jedoch spätester ÜZ ist der 1. WT nach Nr. 1.", _BOUND),
+        ("Unverzüglich, jedoch spätester ÜZ ist der 1. WT nach Eingang der Meldung.", _BOUND),
+        ("Unverzüglich, jedoch spätester ÜZ ist der 1. WT.", _BOUND),
+        # `{∥#3}` shows no event
+        ("Parallel zu dem ÜZ von Nr. 3.", {"type": "parallel", "reference_step": 3, "reference_event": "ÜT"}),
+        # the rule holds the ÜT as the event this step has to meet
+        (
+            "Spätester ÜZ ist zum Zahlungsziel.",
+            {"type": "terminiert", "anchor": "Zahlungsziel", "reference_event": "ÜT"},
+        ),
+        # not a step
+        ("Unverzüglich nach Fortschritt 3.", {"reference_step": 3}),
+    ],
+)
+def test_another_event_or_no_step_is_partial(raw: str, fields: dict[str, Any]) -> None:
+    assert _coverage(raw, **fields) == "partial"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "Unverzüglich, spätestens am 1. WT nach dem ÜT von Nr. 1.",
+        "Unverzüglich, spätestens 1 Werktag nach dem ÜT von Nr. 1.",
+    ],
+)
+def test_another_wording_of_the_same_bound_is_complete(raw: str) -> None:
+    assert _coverage(raw, **_BOUND) == "complete"

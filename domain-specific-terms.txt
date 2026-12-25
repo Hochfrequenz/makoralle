@@ -12,3 +12,4 @@ tages
 vor
 objekt
 modell
+prozess

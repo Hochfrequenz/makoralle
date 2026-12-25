@@ -329,7 +329,7 @@ _IMMEDIATE_WORD = r"^\s*(?i:unverzüglich|unverzueglich|unmittelbar|sofort)"
 _PARALLEL_WORD = r"^\s*(?i:parallel|zeitgleich|gleichzeitig)"
 _END = r"[\s.,;!]*$"
 #: "Nr. 2", "dem ÜZ von Nr. 2", "Prozessschritt 4".
-_STEP = r"(?:dem\s+(?P<event>ÜT|ÜZ)\s+von\s+)?(?i:Nr\.|Nummer|\w*schritt)\s*(?P<step>\d+)"
+_STEP = r"(?:dem\s+(?P<event>ÜT|ÜZ)\s+von\s+)?(?i:Nr\.|Nummer|(?:Prozess)?schritt)\s*(?P<step>\d+)"
 #: The step with its name.
 _ONE_STEP = r"\s+" + _STEP + r"(?:\s+Mitteilung\s+Ergebnis)?" + _END
 _ONLY_THE_WORD = {
@@ -341,7 +341,8 @@ _ONLY_WORD_AND_STEP = {
     "parallel": re.compile(_PARALLEL_WORD + r"\s+(?:zur?|mit)" + _ONE_STEP),
 }
 #: What a bound is measured from, where the text names the message and the tag the step it arrives
-#: in. A closed list: a name that is missing here only draws a note.
+#: in. A closed list: a text with a name that is missing here is ``partial``, so it draws a note and
+#: callers that evaluate only ``complete`` Fristen skip it. Expect new names with each Formatversion.
 _KNOWN_EVENTS = (
     r"Eingang\s+der\s+(?:Abmeldeanfrage\s+des\s+NB|Abmeldung(?:\s+aus\s+Modell\s+\d+)?"
     r"|Anmeldung(?:\s+des\s+NB|\s+in\s+Modell\s+\d+)?|Beendigung\s+der\s+Zuordnung\s+zur\s+MaLo"
@@ -357,10 +358,10 @@ _KNOWN_EVENTS = (
 #: "…, jedoch spätester ÜT ist der 2. WT nach dem ÜT von Nr. 1", "…, spätestens 07:00 Uhr".
 _WORD_AND_BOUND = re.compile(
     _IMMEDIATE_WORD
-    + r"(?:[\s,]+(?:jedoch\s+)?(?:spätester\s+(?:ÜT|ÜZ)\s+ist|spätestens(?:\s+jedoch)?)"
+    + r"(?:[\s,]+(?:jedoch\s+)?(?:spätester\s+(?P<subject>ÜT|ÜZ)\s+ist|spätestens(?:\s+jedoch)?)"
     + r"(?=\s+(?:\d|bis\s|der\s|am\s|innerhalb\s))"
     + r"(?:\s+(?P<clock>\d{1,2}:\d{2})\s+Uhr(?:\s+des(?=\s+\d))?)?"
-    + r"(?:\s+(?:bis\s+zum\s+Ablauf\s+des\s+|der\s+)?(?P<count>\d+)\.?\s+(?:WT|Werktages)"
+    + r"(?:\s+(?:bis\s+zum\s+Ablauf\s+des\s+|der\s+|am\s+)?(?P<count>\d+)\.?\s+(?:WT|Werktag(?:es)?)"
     + r"|\s+am\s+(?P<next>folgenden)\s+WT|\s+innerhalb\s+(?P<one>eines)\s+WT)?"
     + r"(?:\s+nach\s+(?P<start>"
     + "|".join((_STEP, *_KNOWN_EVENTS))
@@ -461,8 +462,12 @@ def _loss_in(raw: str, alternative: DeadlineAlternative) -> str | None:
     # `complete` Frist as "the same event as the anchor's" — makuna's
     # `Schedule::constrained_event` relies on exactly that.
     subject, anchor_event = _SUBJECT_EVENT.search(raw), _ANCHOR_EVENT.search(raw)
-    if subject and anchor_event and subject.group(1).upper() != anchor_event.group(1).upper():
-        return "the constrained event differs from the anchor's, and one field holds both"
+    if subject:
+        held = {anchor_event.group(1).upper()} if anchor_event else set()
+        if backstop is not None and backstop.subject:
+            held.add(backstop.subject)
+        if held - {subject.group(1).upper()}:
+            return "the constrained event differs from the anchor's or the structure's, and one field holds both"
     return None
 
 
@@ -493,7 +498,8 @@ def _beyond_the_tag(raw: str, alternative: DeadlineAlternative) -> str | None:
         shown = [anchor.established_by]  # `{∥#n}` also reads the step from here
     if named is None or anchor is None or shown != [int(named["step"])]:
         return "a start, a condition, a bound or a step stated in prose that the tag does not show"
-    if alternative.kind == "immediate" and named["event"] not in (None, anchor.event):
+    shown_event = anchor.event if alternative.kind == "immediate" else None  # `{∥#n}` shows none
+    if named["event"] not in (None, shown_event):
         return "the event of the step stated in prose, which the tag does not show"
     return None
 
@@ -507,7 +513,9 @@ def _says_only_the_bound(text: str, bound: Schedule) -> bool:
     offset, anchor = bound.offset, bound.anchor
     if count is not None and (offset is None or offset.direction != "nach" or offset.amount != int(count)):
         return False
-    if said["clock"] is not None and said["clock"].zfill(5) != bound.latest_time:
+    other_clock = said["clock"] is not None and said["clock"].zfill(5) != bound.latest_time
+    # an absent `subject` means the anchor's event
+    if other_clock or said["subject"] not in (None, anchor.event):
         return False
     if said["start"] is None:
         return True
