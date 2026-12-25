@@ -467,7 +467,7 @@ def _beyond_the_tag(raw: str, alternative: DeadlineAlternative) -> str | None:
         start = alternative.immediacy
         if backstop.offset is None and backstop.latest_time and start and start.steps:
             # `{u ÜZ#3 ≤07:00}` shows the time; the rest has to be what `{u ÜZ#3}` says
-            raw = re.sub(rf"[\s,]+(?:jedoch\s+)?spätestens\s+{backstop.latest_time}\s+Uhr", "", raw)
+            raw = re.sub(rf"[\s,]+(?:jedoch\s+)?spätestens(?:\s+jedoch)?\s+{backstop.latest_time}\s+Uhr", "", raw)
         elif backstop.offset is not None or backstop.latest_time is not None:
             return _beyond_the_bound(raw, backstop)
         if backstop.recurrence is not None:  # `{u täglich}` shows the word

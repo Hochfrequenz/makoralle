@@ -942,6 +942,7 @@ _CLOCK_ONLY: dict[str, Any] = {"reference_step": 3, "reference_event": "ÜZ", "l
     [
         ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 07:00 Uhr.", "complete"),
         ("Unverzüglich nach Nr. 3, jedoch spätestens 07:00 Uhr.", "complete"),
+        ("Unverzüglich, spätestens jedoch 07:00 Uhr.", "complete"),
         ("Unverzüglich nach dem ÜT von Nr. 3, spätestens 07:00 Uhr.", "partial"),
         ("Unverzüglich nach dem ÜZ von Nr. 4, spätestens 07:00 Uhr.", "partial"),
         ("Unverzüglich nach dem ÜZ von Nr. 3, spätestens 09:00 Uhr.", "partial"),
