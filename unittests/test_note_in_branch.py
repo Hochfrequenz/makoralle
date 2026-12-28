@@ -257,6 +257,21 @@ def test_the_makrake_export_resolves_the_path_on_the_shape_it_writes() -> None:
     assert _payload(diagram)["notes"][-1]["branch_path"] == _OUTER_ELSE
 
 
+@pytest.mark.parametrize("path", [_OUTER_ELSE, _NESTED_ELSE])
+def test_the_makrake_export_resolves_the_path_on_the_normalised_fragments(path: list[dict[str, int]]) -> None:
+    """The branch of the note has no ``fragments`` key, which only the payload's shape fills in (makoralle#148).
+
+    With the diagram's raw fragments the lookup stops at that branch, although the note is valid.
+    """
+    diagram = _diagram(path)
+    fragments = diagram["fragments"]
+    for ref in path:
+        branch = fragments[ref["fragment"]]["branches"][ref["branch"]]
+        fragments = branch.get("fragments")
+    branch.pop("fragments", None)
+    assert _payload(diagram)["notes"][-1]["branch_path"] == path
+
+
 @pytest.mark.parametrize("explicit_null", [False, True])
 def test_the_makrake_input_of_other_notes_has_no_such_key(explicit_null: bool) -> None:
     """``null`` is what a ``model_dump()`` without ``exclude_none`` leaves in a mapping."""
