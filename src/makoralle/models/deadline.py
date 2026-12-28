@@ -22,6 +22,7 @@ new is the half that needs no re-parse.
 """
 
 import re
+import unicodedata
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -295,8 +296,8 @@ _BACKSTOP = re.compile(r"jedoch\s+sp[äa]test|sp[äa]tester\s+(?:ÜT|ÜZ)\s+ist"
 #: * a later clause (after "sowie", "bzw.", ":", ";" or a bullet) that says "unverzüglich" again;
 #: * "bzw. nach …" between two anchors ("nach dem ÜZ von Nr. 2 … bzw. nach dem ÜZ von Nr. 3").
 #:
-#: Not read here: a condition ("sofern/wenn …"), which :func:`_beyond_the_bound` and the
-#: ``_ONLY_…`` patterns cover, "oder" and a bare "bzw." ("Profil bzw. Profilschar").
+#: Not read here: a condition ("sofern/wenn …"), which the whole-text patterns ``_ONLY_…`` and
+#: ``_WORD_AND_BOUND`` do not accept, "oder" and a bare "bzw." ("Profil bzw. Profilschar").
 _ABBREVIATIONS = (
     "bzw", "ggf", "vgl", "etc", "usw", "inkl", "exkl", "evtl", "max", "min", "sog", "gem", "bzgl", "zzgl", "abzgl",
 )  # fmt: skip
@@ -319,43 +320,54 @@ _SECOND_CLAUSE: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (re.compile(r"\bbzw\.\s+nach\b", re.I), '"bzw. nach …": a second anchor'),
 )
-#: The wordings a tag without a ``≤`` bound says completely. The tag is ``{u}`` ("unverzüglich, with
-#: no anchor and no bound", :func:`makoralle.notation.deadline_tag`), ``{u ÜZ#n}``, ``{∥}`` or
-#: ``{∥#n}``, so the whole text has to be the marker word, or the marker word and that step.
-#: Whatever else the text says — a start ("nach Kenntnisnahme"), a condition, a bound, a step the
+#: The wordings a tag that starts with ``u`` or ``∥`` says completely: the marker word, and after it
+#: only what the tag shows (the step, or the bound of ``{u ≤…}``). The whole text has to match.
+#: Whatever else it says — a start ("nach Kenntnisnahme"), a condition, a further bound, a step the
 #: tag lacks — is not on the arrow. These patterns list what is complete, not what is lost
-#: (makoralle#149): an unknown wording then costs a repeated sentence, never a hidden one.
-_IMMEDIATE_WORD = r"^\s*(?i:unverzüglich|unmittelbar|sofort)"
+#: (makoralle#149, #155): an unknown wording then costs a repeated sentence, never a hidden one.
+_IMMEDIATE_WORD = r"^\s*(?i:unverzüglich|unverzueglich|unmittelbar|sofort)"
 _PARALLEL_WORD = r"^\s*(?i:parallel|zeitgleich|gleichzeitig)"
-#: "Nr. 2", "dem ÜZ von Nr. 2", "Prozessschritt 4 Mitteilung Ergebnis" (the step with its name).
-_ONE_STEP = (
-    r"\s+(?:dem\s+(?P<event>ÜT|ÜZ)\s+von\s+)?(?i:Nr\.|Nummer|\w*schritt)\s*(?P<step>\d+)"
-    r"(?:\s+[A-ZÄÖÜ][\w-]*)*[\s.]*$"
-)
+_END = r"[\s.,;!]*$"
+#: "Nr. 2", "dem ÜZ von Nr. 2", "Prozessschritt 4".
+_STEP = r"(?:dem\s+(?P<event>ÜT|ÜZ)\s+von\s+)?(?i:Nr\.|Nummer|(?:Prozess)?schritt)\s*(?P<step>\d+)"
+#: The step with its name.
+_ONE_STEP = r"\s+" + _STEP + r"(?:\s+Mitteilung\s+Ergebnis)?" + _END
 _ONLY_THE_WORD = {
-    "immediate": re.compile(_IMMEDIATE_WORD + r"[\s.,!]*$"),
-    "parallel": re.compile(_PARALLEL_WORD + r"[\s.,!]*$"),
+    "immediate": re.compile(_IMMEDIATE_WORD + _END),
+    "parallel": re.compile(_PARALLEL_WORD + _END),
 }
 _ONLY_WORD_AND_STEP = {
     "immediate": re.compile(_IMMEDIATE_WORD + r",?\s+nach" + _ONE_STEP),
-    "parallel": re.compile(_PARALLEL_WORD + r"\s+(?:zu|mit)" + _ONE_STEP),
+    "parallel": re.compile(_PARALLEL_WORD + r"\s+(?:zur?|mit)" + _ONE_STEP),
 }
-#: What an ``unverzüglich`` text can say beside the ``≤`` bound its tag shows; see
-#: :func:`_beyond_the_bound`. A start is any word between "unverzüglich" and the bound.
-_START_BEFORE_BOUND = re.compile(
+#: What a bound is measured from, where the text names the message and the tag the step it arrives
+#: in. A closed list: a text with a name that is missing here is ``partial``, so it draws a note and
+#: callers that evaluate only ``complete`` Fristen skip it. Expect new names with each Formatversion.
+_KNOWN_EVENTS = (
+    r"Eingang\s+der\s+(?:Abmeldeanfrage\s+des\s+NB|Abmeldung(?:\s+aus\s+Modell\s+\d+)?"
+    r"|Anmeldung(?:\s+des\s+NB|\s+in\s+Modell\s+\d+)?|Beendigung\s+der\s+Zuordnung\s+zur\s+MaLo"
+    r"|Geschäftsdatenanfrage|Kündigung|Meldung|Nachricht(?:\s+(?:vom\s+(?:LF|NB)|des\s+(?:LF|MSB|NBs?)))?"
+    r"|Stornierung)",
+    r"Eingang\s+des\s+(?:Entsperr|Sperr)auftrags",
+    r"Erhalt\s+der\s+(?:Aktivierung|Anforderung|Deaktivierung)",
+    r"Übermittlung\s+(?:der\s+(?:AAÜZ|Messwerte|bilanzierten\s+Menge)|(?:BG|BK)-SZR\s+\(Kategorie\s+[AB]\))",
+    r"Prüfmitteilung\s+DZÜ",
+    r"Mitteilung\s+über\s+Gesamtvorgang",
+    r"(?:Antwort\s+auf\s+)?Verpflichtungsanfrage",
+)
+#: "…, jedoch spätester ÜT ist der 2. WT nach dem ÜT von Nr. 1", "…, spätestens 07:00 Uhr".
+_WORD_AND_BOUND = re.compile(
     _IMMEDIATE_WORD
-    + r"[\s,]+(?!(?i:jedoch|aber|und|spätest\w*|innerhalb|binnen|bis|maximal|höchstens|längstens"
-    + r"|täglich|werktäglich)\b)\w"
+    + r"(?:[\s,]+(?:jedoch\s+)?(?:spätester\s+(?P<subject>ÜT|ÜZ)\s+ist|spätestens(?:\s+jedoch)?)"
+    + r"(?=\s+(?:\d|bis\s|der\s|am\s|innerhalb\s))"
+    + r"(?:\s+(?P<clock>\d{1,2}:\d{2})\s+Uhr(?:\s+des(?=\s+\d))?)?"
+    + r"(?:\s+(?:bis\s+zum\s+Ablauf\s+des\s+|der\s+|am\s+)?(?P<count>\d+)\.?\s+(?:WT|Werktag(?:es)?)"
+    + r"|\s+am\s+(?P<next>folgenden)\s+WT|\s+innerhalb\s+(?P<one>eines)\s+WT)?"
+    + r"(?:\s+nach\s+(?P<start>"
+    + "|".join((_STEP, *_KNOWN_EVENTS))
+    + r"))?)?"
+    + _END
 )
-_CONDITION = re.compile(r"\b(?:sofern|wenn|falls|soweit|bei|außer|es\s+sei\s+denn)\b", re.I)
-_NOT_BEFORE = re.compile(r"\bnicht\s+vor\b", re.I)
-_STEP_NUMBERS = re.compile(
-    r"(?:\bNr\.|\bNummer|schritt)\s*(\d+(?:\s*(?:,|/|und|oder|bzw\.|bis)\s*(?:Nr\.\s*)?\d+\b(?!\.?\s*(?:WT|Werktag)))*)",
-    re.I,
-)
-_CLOCK = re.compile(r"\b\d{1,2}(?::\d{2})?\s*Uhr\b", re.I)
-_WT_COUNT = re.compile(r"\b\d+\.?\s*(?:WT\b|Werktag)", re.I)
-_MEASURED_FROM = re.compile(r"\b(?:nach|vor|am|des|dem|der|zum)\b", re.I)
 #: A ``terminiert`` wording that is nothing but the tag ``{≤Zahlungsziel}`` spelled out
 #: (mako_prozesse#314): "Spätester ÜT ist zum angegebenen Zahlungsziel.", "Spätestens zum Zahlungsziel in
 #: der Rechnung." Anything more — a number, a second clause, a condition — does not match.
@@ -395,9 +407,9 @@ def coverage_of(rule: DeadlineRule, alternative: DeadlineAlternative) -> Coverag
     ``complete`` -> ``partial``. That asymmetry is what makes it a conservative marker
     rather than a second parser. Most patterns name a construct the flat
     :class:`~makoralle.models.process.DeadlineRule` provably cannot hold, so a match is
-    evidence of loss. For a tag that starts with ``u`` or ``∥`` and has no bound it is the
-    other way round (makoralle#149): the text is ``complete`` only if it says nothing but
-    the tag, see :func:`_beyond_the_tag`.
+    evidence of loss. For a tag that starts with ``u`` or ``∥`` it is the other way round
+    (makoralle#149, #155): the text is ``complete`` only if it says nothing but the tag, see
+    :func:`_beyond_the_tag`.
 
     This lived in makuna's dataset converter, where its own comment asked to be deleted
     "when makoralle#57 lands". It moves here ahead of that because it has to: a consumer
@@ -420,6 +432,7 @@ def _loss_in(raw: str, alternative: DeadlineAlternative) -> str | None:
     Returns the reason rather than a bool so that a caller debugging one Frist — or a test
     asserting *which* construct it caught — does not have to re-run the patterns by hand.
     """
+    raw = unicodedata.normalize("NFC", raw)  # a decomposed "ü" reads the same
     for pattern, why in _LOSS_PATTERNS:
         if pattern.search(raw):
             return why
@@ -449,8 +462,12 @@ def _loss_in(raw: str, alternative: DeadlineAlternative) -> str | None:
     # `complete` Frist as "the same event as the anchor's" — makuna's
     # `Schedule::constrained_event` relies on exactly that.
     subject, anchor_event = _SUBJECT_EVENT.search(raw), _ANCHOR_EVENT.search(raw)
-    if subject and anchor_event and subject.group(1).upper() != anchor_event.group(1).upper():
-        return "the constrained event differs from the anchor's, and one field holds both"
+    if subject:
+        held = {anchor_event.group(1).upper()} if anchor_event else set()
+        if backstop is not None and backstop.subject:
+            held.add(backstop.subject)
+        if held - {subject.group(1).upper()}:
+            return "the constrained event differs from the anchor's or the structure's, and one field holds both"
     return None
 
 
@@ -463,18 +480,20 @@ def _beyond_the_tag(raw: str, alternative: DeadlineAlternative) -> str | None:
     if alternative.kind not in ("immediate", "parallel") or not raw.strip():
         return None
     backstop = alternative.backstop
+    text = re.sub(r"^\s*\((.*)\)([\s.]*)$", r"\1\2", raw)
     if alternative.kind == "immediate" and backstop is not None:
+        if backstop.recurrence is not None:  # `{u täglich}` shows the word
+            text = re.sub(rf"[\s,]*\b{backstop.recurrence}\b", "", text, flags=re.I)
         start = alternative.immediacy
         if backstop.offset is None and backstop.latest_time and start and start.steps:
             # `{u ÜZ#3 ≤07:00}` shows the time; the rest has to be what `{u ÜZ#3}` says
-            raw = re.sub(rf"[\s,]+(?:jedoch\s+)?spätestens(?:\s+jedoch)?\s+{backstop.latest_time}\s+Uhr", "", raw)
+            text = re.sub(rf"[\s,]+(?:jedoch\s+)?spätestens(?:\s+jedoch)?\s+{backstop.latest_time}\s+Uhr", "", text)
         elif backstop.offset is not None or backstop.latest_time is not None:
-            return _beyond_the_bound(raw, backstop)
-        if backstop.recurrence is not None:  # `{u täglich}` shows the word
-            raw = re.sub(rf"[\s,]*\b{backstop.recurrence}\b", "", raw, flags=re.I)
-    if _ONLY_THE_WORD[alternative.kind].match(raw):
+            lost = "a wording beside the bound that the tag is not known to show"
+            return None if _says_only_the_bound(text, backstop) else lost
+    if _ONLY_THE_WORD[alternative.kind].match(text):
         return None
-    named = _ONLY_WORD_AND_STEP[alternative.kind].match(raw)
+    named = _ONLY_WORD_AND_STEP[alternative.kind].match(text)
     anchor = alternative.immediacy
     if alternative.kind == "parallel" and backstop is not None:
         anchor = backstop.anchor  # where the lift files the coupled step beside an offset
@@ -489,25 +508,24 @@ def _beyond_the_tag(raw: str, alternative: DeadlineAlternative) -> str | None:
     return None
 
 
-def _beyond_the_bound(raw: str, bound: Schedule) -> str | None:
-    """What ``raw`` says beside the bound that ``{u ≤…}`` shows, or ``None``.
-
-    The bound's own wording is too varied to list ("nach Eingang der Anmeldung" is the step
-    the parser resolved), so this names what the tag has no place for.
-    """
-    named_steps = {int(n) for numbers in _STEP_NUMBERS.findall(raw) for n in re.findall(r"\d+", numbers)}
-    for lost, why in (
-        (_START_BEFORE_BOUND.match(raw), "a start of the immediacy"),
-        (_CONDITION.search(raw), "a condition"),
-        (_NOT_BEFORE.search(raw), "a lower bound"),
-        (named_steps - set(bound.anchor.steps), "a further step"),
-        (bound.latest_time is None and _CLOCK.search(raw), "a clock time"),
-        (bound.offset is None and _WT_COUNT.search(raw), "a number of Werktage"),
-        (bound.anchor.kind != "step" and _MEASURED_FROM.search(raw), "what the bound is measured from"),
-    ):
-        if lost:
-            return f"{why} stated in prose that the tag does not show"
-    return None
+def _says_only_the_bound(text: str, bound: Schedule) -> bool:
+    """Whether ``text`` is a known wording of the bound that ``{u ≤…}`` shows, with the same values."""
+    said = _WORD_AND_BOUND.match(text)
+    if said is None:
+        return False
+    count = said["count"] or (1 if said["next"] or said["one"] else None)
+    offset, anchor = bound.offset, bound.anchor
+    if count is not None and (offset is None or offset.direction != "nach" or offset.amount != int(count)):
+        return False
+    other_clock = said["clock"] is not None and said["clock"].zfill(5) != bound.latest_time
+    # an absent `subject` means the anchor's event
+    if other_clock or said["subject"] not in (None, anchor.event):
+        return False
+    if said["start"] is None:
+        return True
+    if anchor.kind != "step":
+        return False
+    return said["step"] is None or (int(said["step"]) in anchor.steps and said["event"] in (None, anchor.event))
 
 
 def _lifted(rule: DeadlineRule, alternative: DeadlineAlternative) -> "Deadline":
