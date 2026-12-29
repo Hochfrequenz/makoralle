@@ -713,7 +713,7 @@ def yaml_to_markdown(  # pylint: disable=too-many-locals,too-many-branches,too-m
         lines.append("## Activity Diagram")
         lines.append("")
         lines.append(
-            f"[Open BPMN Viewer (interactive)](../../bpmn/{process_id}.html){{ .md-button .md-button--primary }}"
+            f"[Open BPMN Viewer (interactive)](../../bpmn/{process_id}.bpmn.html){{ .md-button .md-button--primary }}"
         )
         lines.append("")
 
@@ -738,7 +738,7 @@ def emit_markdown(
     process_id = yaml_path.stem
     has_bpmn = False
     if bpmn_dir:
-        has_bpmn = (bpmn_dir / f"{process_id}.html").exists()
+        has_bpmn = (bpmn_dir / f"{process_id}.bpmn.html").exists()
     has_sequence = False
     if sequence_dir:
         has_sequence = (sequence_dir / f"{process_id}.svg").exists()

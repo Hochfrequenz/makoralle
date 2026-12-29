@@ -11,7 +11,8 @@ models into the output formats used downstream:
 
 - **YAML** – process and EBD (*Entscheidungsbaum-Diagramm*) representations
 - **WSD** – the [websequencediagrams](https://www.websequencediagrams.com/) DSL for sequence diagrams
-- **BPMN** – business process model XML
+- **BPMN** – business process model XML, with a bpmn-js viewer `<stem>.bpmn.html` (up to 0.6.3 it was
+  `<stem>.html`; re-run `emit_bpmn` to get the new file, the old one is neither renamed nor deleted)
 - **Markdown** – human-readable process documentation
 - **makrake JSON** – sequence diagram input for the makrake SVG renderer
 

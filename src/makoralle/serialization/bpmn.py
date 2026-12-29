@@ -653,7 +653,11 @@ def _generate_diagram(  # pylint: disable=too-many-locals,too-many-branches,too-
 
 
 def emit_bpmn(puml_path: Path, output_dir: Path, process_name: str = "") -> Path | None:
-    """Convert a PlantUML AD file to BPMN and render it."""
+    """Convert a PlantUML AD file to BPMN and render it.
+
+    Writes ``<stem>.bpmn`` and its bpmn-js viewer ``<stem>.bpmn.html``. ``<stem>.html`` is left alone:
+    that name belongs to the viewer of the activity diagram, which may share the directory.
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
 
     puml = puml_path.read_text()
@@ -667,7 +671,7 @@ def emit_bpmn(puml_path: Path, output_dir: Path, process_name: str = "") -> Path
     bpmn_path.write_text(bpmn_xml)
 
     # Create HTML viewer
-    html_path = output_dir / f"{puml_path.stem}.html"
+    html_path = output_dir / f"{puml_path.stem}.bpmn.html"
     bpmn_content = bpmn_path.read_text()
     html = f"""<!DOCTYPE html>
 <html>
